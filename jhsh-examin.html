@@ -73,18 +73,7 @@
           <span class="hidden sm:inline">設定連結</span>
         </button>
 
-        <div class="h-8 w-px bg-slate-800 hidden sm:block"></div>
 
-        <!-- 數位時鐘 -->
-        <div class="flex items-center gap-3 bg-slate-950 px-4 py-1.5 rounded-xl border border-slate-800">
-          <div class="text-right">
-            <div id="clockDate" class="text-[11px] text-slate-400 font-medium">第一天 12月01日(星期二)</div>
-            <div class="flex items-center gap-1.5">
-              <span id="timeModeBadge" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold">模擬中</span>
-              <span id="clockTime" class="font-mono-num text-2xl lg:text-3xl font-extrabold text-white tracking-wider">09:02:00</span>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   </header>
@@ -92,23 +81,45 @@
   <main class="flex-1 max-w-[1720px] w-full mx-auto px-4 lg:px-6 py-5 space-y-6">
     <!-- 2. 上半部：段考考程倒數計時器 + 分年級考程表 -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <!-- 左側：即時倒數看板 (5欄) -->
-      <div id="countdownCard" class="lg:col-span-5 bg-slate-900 border-2 border-slate-800 rounded-2xl p-5 flex flex-col justify-between shadow-xl transition-all">
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <span id="phaseBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              考試進行中
-            </span>
-            <div class="flex items-center gap-1.5">
-              <button onclick="toggleTimeMode()" id="toggleModeBtn" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
-                切換為真實時間
-              </button>
-              <button onclick="openSimModal()" id="simJumpBtn" class="text-xs px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/40 transition">
-                調整模擬時間
-              </button>
+      <!-- 左側：系統時間面板 + 即時倒數看板 (5欄，同寬垂直排列) -->
+      <div class="lg:col-span-5 flex flex-col gap-4">
+        <!-- 系統時間與模式控制面板（與下方倒數計時面板同寬） -->
+        <div class="w-full bg-slate-900 border border-slate-800 rounded-2xl px-5 py-3.5 shadow-xl flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-sky-400 shrink-0">
+              <i data-lucide="clock" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="clockDate" class="text-xs text-slate-400 font-bold">第一天 12月01日(星期二)</span>
+                <span id="timeModeBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">模擬中</span>
+              </div>
+              <div id="clockTime" class="font-mono-num text-3xl lg:text-4xl font-black text-white tracking-wider leading-tight mt-0.5">
+                09:02:00
+              </div>
             </div>
           </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="toggleTimeMode()" id="toggleModeBtn" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold transition">
+              切換為真實時間
+            </button>
+            <button onclick="openSimModal()" id="simJumpBtn" class="text-xs px-2.5 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/40 font-bold transition">
+              調整模擬時間
+            </button>
+          </div>
+        </div>
+
+        <!-- 即時倒數看板 -->
+        <div id="countdownCard" class="w-full flex-1 bg-slate-900 border-2 border-slate-800 rounded-2xl p-5 flex flex-col justify-between shadow-xl transition-all">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span id="phaseBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                考試進行中
+              </span>
+              <span class="text-[11px] text-slate-500 font-bold">考節倒數監控</span>
+            </div>
 
           <!-- 當前考科與分年級資訊顯示區 -->
           <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-4 mb-3">
@@ -149,6 +160,7 @@
             <div id="progressBar" class="h-full bg-emerald-500 transition-all duration-500 rounded-full" style="width: 61%"></div>
           </div>
         </div>
+      </div>
       </div>
 
       <!-- 右側：多日分年級段考考程表 (7欄) -->
@@ -612,7 +624,7 @@
 
     const DEFAULT_LINKS = [
       { label: '教師分機表', url: 'https://example.edu.tw/ext', color: 'sky' },
-      { label: '全校總課表', url: 'https://jhsh268.github.io/class-schedule/', color: 'emerald' },
+      { label: '全校總課表', url: 'https://example.edu.tw/timetable', color: 'emerald' },
       { label: '段考監考須知', url: 'https://example.edu.tw/rules', color: 'amber' }
     ];
 
