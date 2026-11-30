@@ -226,7 +226,7 @@
               </span>
             </div>
             <p class="text-xs text-slate-400 mt-0.5">
-              依原課表（早自習、第一～八節）與考程表「提早 5 分鐘入班交接」規則自動切換（點擊教師姓名可直接修改）
+              依原課表（早自習、第一～八節）與考程表「提早 5 分鐘入班交接」規則自動切換（點擊教師姓名可複製，點擊鉛筆圖示可修改）
             </p>
           </div>
         </div>
@@ -1420,19 +1420,32 @@
               </span>
             </div>
 
-            <!-- 第 3 項：主要隨堂監考教師 + 交接對照 -->
-            <div onclick="editProctorCell(${realIdx}, ${mainIdx})" title="點擊修改此節隨堂監考老師"
-                 class="bg-slate-900/90 hover:bg-slate-800 border border-slate-800/90 rounded-lg px-3 py-2 cursor-pointer transition group">
-              <div class="flex items-center justify-between text-[11px] text-slate-400 mb-0.5">
+            <!-- 第 3 項：主要隨堂監考教師（點擊複製姓名，點擊鉛筆編輯） + 交接對照 -->
+            <div class="bg-slate-900/90 border border-slate-800/90 rounded-lg px-3 py-2 transition">
+              <div class="flex items-center justify-between gap-1 text-[11px] text-slate-400 mb-0.5">
                 <span class="truncate">${escapeHtml(unified.periodNote)}</span>
-                <i data-lucide="pencil" class="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 text-sky-400 transition shrink-0"></i>
+                <button type="button" onclick="event.stopPropagation(); editProctorCell(${realIdx}, ${mainIdx})" title="編輯此節隨堂監考老師"
+                        class="p-1 -mr-1 rounded hover:bg-slate-700/80 text-slate-400 hover:text-sky-400 transition shrink-0">
+                  <i data-lucide="pencil" class="w-3 h-3"></i>
+                </button>
               </div>
-              <div class="text-base font-black truncate ${isTeacherMatch ? 'text-amber-300 underline' : 'text-white'}">
-                ${escapeHtml(mainTeacher)}
+              <div onclick="copyTeacherName('${escapeJsStr(mainTeacher)}')" title="點擊複製教師姓名：${escapeHtml(mainTeacher)}"
+                   class="flex items-center justify-between gap-1.5 cursor-pointer rounded px-1 -mx-1 py-0.5 hover:bg-slate-800/90 active:scale-[0.98] transition group/copy">
+                <span class="text-base font-black truncate ${isTeacherMatch ? 'text-amber-300 underline' : 'text-white'} group-hover/copy:text-emerald-300 transition">
+                  ${escapeHtml(mainTeacher)}
+                </span>
+                <i data-lucide="copy" class="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover/copy:opacity-100 group-hover/copy:text-emerald-400 transition shrink-0"></i>
               </div>
               ${subIdx >= 0 ? `
-                <div class="mt-1.5 pt-1 border-t border-slate-800/80 text-[11px] ${subRowColor} font-bold flex items-center justify-between gap-1">
-                  <span class="truncate">${unified.subRoleLabel}：${escapeHtml(subTeacher)} (${escapeHtml(state.periods[subIdx]?.name || '')})</span>
+                <div class="mt-1.5 pt-1.5 border-t border-slate-800/80 text-[11px] ${subRowColor} font-bold flex items-center justify-between gap-1">
+                  <span onclick="copyTeacherName('${escapeJsStr(subTeacher)}')" title="點擊複製教師姓名：${escapeHtml(subTeacher)}"
+                        class="truncate cursor-pointer hover:underline hover:text-emerald-300 transition flex items-center gap-1">
+                    <span>${unified.subRoleLabel}：${escapeHtml(subTeacher)} (${escapeHtml(state.periods[subIdx]?.name || '')})</span>
+                  </span>
+                  <button type="button" onclick="event.stopPropagation(); editProctorCell(${realIdx}, ${subIdx})" title="編輯${unified.subRoleLabel}教師"
+                          class="p-0.5 -mr-0.5 rounded hover:bg-slate-700/80 text-slate-400 hover:text-sky-400 transition shrink-0">
+                    <i data-lucide="pencil" class="w-2.5 h-2.5"></i>
+                  </button>
                 </div>
               ` : ''}
             </div>
@@ -2101,6 +2114,52 @@
       document.getElementById(id).classList.add('hidden');
     }
 
+    function escapeJsStr(str) {
+      return String(str ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/"/g, '&quot;');
+    }
+
+    let copyToastTimer = null;
+    function copyTeacherName(name) {
+      const clean = String(name ?? '').trim();
+      if (!clean || clean === '未排定' || clean === '—') return;
+      const showToast = () => {
+        const toast = document.getElementById('copyToast');
+        const textEl = document.getElementById('copyToastText');
+        if (!toast || !textEl) return;
+        textEl.textContent = `已複製教師姓名：${clean}`;
+        toast.classList.remove('opacity-0', 'translate-y-2');
+        toast.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(copyToastTimer);
+        copyToastTimer = setTimeout(() => {
+          toast.classList.remove('opacity-100', 'translate-y-0');
+          toast.classList.add('opacity-0', 'translate-y-2');
+        }, 1800);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(clean).then(showToast).catch(() => {
+          fallbackCopyText(clean);
+          showToast();
+        });
+      } else {
+        fallbackCopyText(clean);
+        showToast();
+      }
+    }
+
+    function fallbackCopyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
     function escapeHtml(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -2124,5 +2183,11 @@
       updateDashboardClockAndTimer();
     }, 1000);
   </script>
+  <!-- 複製成功 Toast 提示 -->
+  <div id="copyToast" class="fixed bottom-6 right-6 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 bg-emerald-600 text-white px-4 py-2.5 rounded-xl shadow-2xl border border-emerald-400/50 flex items-center gap-2 text-xs font-bold">
+    <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i>
+    <span id="copyToastText">已複製教師姓名</span>
+  </div>
+
 </body>
 </html>
