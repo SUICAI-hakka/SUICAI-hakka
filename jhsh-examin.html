@@ -30,10 +30,10 @@
     .urgent-card { animation: pulse-urgent 1.5s infinite; }
 
     @keyframes pulse-handover {
-      0%, 100% { border-color: rgba(245, 158, 11, 0.85); box-shadow: 0 0 16px rgba(245, 158, 11, 0.18); }
-      50% { border-color: rgba(245, 158, 11, 0.35); box-shadow: none; }
+      0%, 100% { border-color: rgba(249, 115, 22, 0.95); box-shadow: 0 0 20px rgba(249, 115, 22, 0.25); }
+      50% { border-color: rgba(249, 115, 22, 0.4); box-shadow: none; }
     }
-    .card-handover { animation: pulse-handover 2s infinite; }
+    .card-handover { animation: pulse-handover 1.6s infinite; }
 
     .cell-editable:hover {
       background-color: rgba(56, 189, 248, 0.15);
@@ -78,7 +78,7 @@
         <!-- 數位時鐘 -->
         <div class="flex items-center gap-3 bg-slate-950 px-4 py-1.5 rounded-xl border border-slate-800">
           <div class="text-right">
-            <div id="clockDate" class="text-[11px] text-slate-400 font-medium">12月01日(星期二)</div>
+            <div id="clockDate" class="text-[11px] text-slate-400 font-medium">第一天 12月01日(星期二)</div>
             <div class="flex items-center gap-1.5">
               <span id="timeModeBadge" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold">模擬中</span>
               <span id="clockTime" class="font-mono-num text-2xl lg:text-3xl font-extrabold text-white tracking-wider">09:02:00</span>
@@ -111,13 +111,28 @@
           </div>
 
           <!-- 當前考科與分年級資訊顯示區 -->
-          <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-4 mb-4">
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-4 mb-3">
             <div class="flex items-baseline justify-between gap-2 mb-2">
               <span id="currentSessionLabel" class="text-sm font-bold text-slate-300">第一考節 考試進行中</span>
               <span id="currentRangeText" class="font-mono-num text-sm font-bold text-sky-400">08:25~09:25</span>
             </div>
             <!-- 四組年級考科清單 -->
             <div id="currentSubjectBox" class="grid grid-cols-2 gap-2 text-xs"></div>
+          </div>
+
+          <!-- 隨堂交接即時提示橫幅（即將交接 / 交接進行中時高亮顯示） -->
+          <div id="handoverAlertBanner" class="hidden mb-3 rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-3 transition-all">
+            <div class="flex items-center gap-2.5">
+              <span id="handoverBannerIcon" class="w-2.5 h-2.5 rounded-full shrink-0"></span>
+              <div>
+                <div id="handoverBannerTitle" class="text-xs font-black"></div>
+                <div id="handoverBannerSub" class="text-[11px] opacity-90"></div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-[10px] opacity-75">交接倒數</div>
+              <div id="handoverBannerTimer" class="font-mono-num text-base font-black">03:00</div>
+            </div>
           </div>
         </div>
 
@@ -196,7 +211,7 @@
       </div>
     </section>
 
-    <!-- 3. 下半部：各考場即時監考狀態（預設卡片框框呈現，可切換 7 節總表） -->
+    <!-- 3. 下半部：各考場即時監考狀態（三階段交接呈現 + 卡片/總表切換） -->
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
       <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
         <div class="flex items-center gap-3">
@@ -211,13 +226,13 @@
               </span>
             </div>
             <p class="text-xs text-slate-400 mt-0.5">
-              自動依班級對應高一/高二/高三/體育班考科與原課表 1～7 節隨堂教師（點擊教師姓名可直接修改）
+              依原課表（早自習、第一～八節）與考程表「提早 5 分鐘入班交接」規則自動切換（點擊教師姓名可直接修改）
             </p>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
-          <!-- 檢視切換：卡片框框 vs 7節總表 -->
+          <!-- 檢視切換：卡片框框 vs 全節次總表 -->
           <div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs font-bold">
             <button onclick="setViewMode('CARDS')" id="viewCardsBtn" class="px-2.5 py-1 rounded-md bg-sky-600 text-white transition flex items-center gap-1">
               <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
@@ -225,7 +240,7 @@
             </button>
             <button onclick="setViewMode('TABLE')" id="viewTableBtn" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition flex items-center gap-1">
               <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
-              7節總表
+              課表總覽
             </button>
           </div>
 
@@ -247,7 +262,7 @@
             </button>
           </div>
 
-          <button onclick="openPeriodConfigModal()" title="設定原課表鐘點" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5">
+          <button onclick="openPeriodConfigModal()" title="設定原課表鐘點與交接視窗" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5">
             <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-400"></i>
             <span class="hidden xl:inline">課表鐘點</span>
           </button>
@@ -262,7 +277,7 @@
       <!-- 視圖 A：各班卡片框框網格 -->
       <div id="proctorCardsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3"></div>
 
-      <!-- 視圖 B：原始課表 1~7 節完整矩陣總表 -->
+      <!-- 視圖 B：原始課表完整矩陣總表 -->
       <div id="proctorTableWrapper" class="hidden overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/70 max-h-[620px]">
         <table class="w-full text-left border-collapse">
           <thead id="proctorTableHead" class="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-sm"></thead>
@@ -308,7 +323,7 @@
     </div>
   </div>
 
-  <!-- Modal 2: 貼上 1~7 節監考表 Excel -->
+  <!-- Modal 2: 貼上原始課表監考名單 -->
   <div id="proctorPasteModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between">
@@ -316,16 +331,20 @@
           <div class="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center">
             <i data-lucide="table" class="w-4 h-4"></i>
           </div>
-          <h3 class="text-lg font-black text-white">貼上原始課表 1～7 節監考名單</h3>
+          <h3 class="text-lg font-black text-white">貼上原始課表隨堂監考名單</h3>
         </div>
         <button onclick="closeModal('proctorPasteModal')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
 
-      <p class="text-xs text-slate-400 leading-relaxed">
-        請直接從 Excel 貼入 <strong class="text-white">「考場/班級（第1欄）」與「第一節～第七節隨堂教師（第2～8欄）」</strong>（支援 101～110、201～210、301～310 共 30 班，其中 110/210/310 自動歸類為體育班）：
-      </p>
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 space-y-1">
+        <p class="font-bold text-sky-400">支援兩種貼上格式（系統自動偵測欄位數）：</p>
+        <ul class="list-disc list-inside text-slate-400 space-y-0.5">
+          <li><strong>8 欄格式</strong>：考場 ＋ 第一節 ～ 第七節（自動略過早自習、第八節留空）</li>
+          <li><strong>10 欄格式</strong>：考場 ＋ 早自習 ＋ 第一節 ～ 第八節</li>
+        </ul>
+      </div>
 
-      <textarea id="proctorPasteInput" rows="9" placeholder="範例格式（1 欄考場 + 7 欄教師）：
+      <textarea id="proctorPasteInput" rows="9" placeholder="範例（考場 + 第一節~第七節）：
 101	王大明	李小華	陳志豪	林佳穎	張雅婷	周杰倫	蔡依林
 110	林俊傑	張惠妹	蕭敬騰	吳冠宇	劉淑芬	蔡佩珊	楊承翰" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500"></textarea>
 
@@ -336,16 +355,24 @@
     </div>
   </div>
 
-  <!-- Modal 3: 原始課表 1~7 節鐘點設定 -->
+  <!-- Modal 3: 原始課表鐘點與交接時段設定 -->
   <div id="periodConfigModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-lg font-black text-white">原始課表 1～7 節鐘點設定</h3>
+        <div>
+          <h3 class="text-lg font-black text-white">原始課表鐘點與入班交接視窗</h3>
+          <p class="text-xs text-slate-400">可為每節設定原課表時間及考程表指定的「入班交接」5 分鐘區間</p>
+        </div>
         <button onclick="closeModal('periodConfigModal')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="grid grid-cols-12 gap-2 px-2 text-[11px] font-bold text-slate-400">
+        <div class="col-span-3">節次名稱</div>
+        <div class="col-span-5">原課表鐘點</div>
+        <div class="col-span-4 text-orange-300">入班交接時段（選填）</div>
       </div>
       <div id="periodEditorList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
       <div class="flex justify-between items-center pt-2">
-        <button onclick="resetDefaultPeriods()" class="text-xs text-slate-400 hover:text-amber-300 underline">恢復高中預設鐘點</button>
+        <button onclick="resetDefaultPeriods()" class="text-xs text-slate-400 hover:text-amber-300 underline">恢復本校預設鐘點（早自習～第八節）</button>
         <div class="flex gap-2">
           <button onclick="closeModal('periodConfigModal')" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">取消</button>
           <button onclick="savePeriods()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">儲存鐘點</button>
@@ -372,7 +399,7 @@
     </div>
   </div>
 
-  <!-- Modal 5: 模擬時間設定 -->
+  <!-- Modal 5: 模擬時間設定（含三階段交接測試按鈕） -->
   <div id="simModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between">
@@ -385,31 +412,31 @@
           <input id="simTimeInput" type="time" step="1" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono-num" />
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-400 mb-1.5">快速測試各種考務階段：</label>
+          <label class="block text-xs font-bold text-slate-400 mb-1.5">快速測試三階段交接與考務狀態：</label>
           <div class="grid grid-cols-2 gap-2 text-xs">
-            <button onclick="setSimSeconds(8*3600 + 5*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-violet-500 text-left">
-              <div class="font-bold text-violet-300">08:05:00（教師領卷）</div>
-              <div class="text-[11px] text-slate-400">第一考節領卷時段</div>
-            </button>
             <button onclick="setSimSeconds(8*3600 + 40*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-emerald-500 text-left">
               <div class="font-bold text-emerald-300">08:40:00（監考中）</div>
-              <div class="text-[11px] text-slate-400">第一節隨堂・各年級分科</div>
+              <div class="text-[11px] text-slate-400">第一節隨堂・正常監考</div>
             </button>
-            <button onclick="setSimSeconds(9*3600 + 2*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-amber-500 text-left">
-              <div class="font-bold text-amber-300">09:02:00（交接中）</div>
-              <div class="text-[11px] text-slate-400">原1→2節交接・顯示接手老師</div>
+            <button onclick="setSimSeconds(8*3600 + 57*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-amber-500 text-left">
+              <div class="font-bold text-amber-300">08:57:00（階段1：即將交接）</div>
+              <div class="text-[11px] text-slate-400">下課前3分・預告第2節老師</div>
+            </button>
+            <button onclick="setSimSeconds(9*3600 + 2*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-orange-500 text-left">
+              <div class="font-bold text-orange-300">09:02:00（階段2：交接進行中）</div>
+              <div class="text-[11px] text-slate-400">09:00-09:05・第2節老師進班</div>
+            </button>
+            <button onclick="setSimSeconds(9*3600 + 15*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-emerald-500 text-left">
+              <div class="font-bold text-emerald-300">09:15:00（階段3：接手監考）</div>
+              <div class="text-[11px] text-slate-400">第2節老師接手至 09:25 收卷</div>
             </button>
             <button onclick="setSimSeconds(9*3600 + 22*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-red-500 text-left">
               <div class="font-bold text-red-300">09:22:00（收卷警示）</div>
               <div class="text-[11px] text-slate-400">最後3分鐘・第2節老師收卷</div>
             </button>
-            <button onclick="setSimSeconds(12*3600 + 50*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-violet-500 text-left">
-              <div class="font-bold text-violet-300">12:50:00（午休領卷）</div>
-              <div class="text-[11px] text-slate-400">下午場準時領卷提醒</div>
-            </button>
-            <button onclick="setSimSeconds(14*3600 + 15*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-500 text-left">
-              <div class="font-bold text-sky-300">14:15:00（體育班專項）</div>
-              <div class="text-[11px] text-slate-400">普通班考試・體育班專項訓練</div>
+            <button onclick="setSimSeconds(13*3600 + 57*60)" class="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-orange-500 text-left">
+              <div class="font-bold text-orange-300">13:57:00（下午場交接）</div>
+              <div class="text-[11px] text-slate-400">13:55-14:00・第6節老師進班</div>
             </button>
           </div>
         </div>
@@ -422,7 +449,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'exam_dashboard_v8_multigrade_xlsx';
+    const STORAGE_KEY = 'exam_dashboard_v9_3stage_handover';
 
     // 內建本次「高中部考程萬用20261120(教師閱讀版).xlsx」兩日完整考程
     const DEFAULT_EXAM_DAYS = [
@@ -570,14 +597,17 @@
       }
     ];
 
+    // 原始課表鐘點（早自習 + 第一~八節）+ Excel 指定的「提早 5 分鐘入班交接」視窗
     const DEFAULT_PERIODS = [
-      { name: '第一節', range: '08:10-09:00' },
-      { name: '第二節', range: '09:05-10:00' },
-      { name: '第三節', range: '10:05-11:00' },
-      { name: '第四節', range: '11:05-11:55' },
-      { name: '第五節', range: '13:00-13:55' },
-      { name: '第六節', range: '14:00-14:55' },
-      { name: '第七節', range: '15:00-15:50' }
+      { name: '早自習', range: '07:40-08:00', handoverRange: '' },
+      { name: '第一節', range: '08:10-09:00', handoverRange: '' },
+      { name: '第二節', range: '09:10-10:00', handoverRange: '09:00-09:05' },
+      { name: '第三節', range: '10:10-11:00', handoverRange: '10:00-10:05' },
+      { name: '第四節', range: '11:10-12:00', handoverRange: '11:00-11:05' },
+      { name: '第五節', range: '13:00-13:50', handoverRange: '' },
+      { name: '第六節', range: '14:05-14:55', handoverRange: '13:55-14:00' },
+      { name: '第七節', range: '15:05-15:55', handoverRange: '14:55-15:00' },
+      { name: '第八節', range: '16:05-16:50', handoverRange: '' }
     ];
 
     const DEFAULT_LINKS = [
@@ -599,12 +629,18 @@
           const isPE = c === 10;
           const label = isPE ? `${roomCode} (體育班)` : (roomCode === '205' ? '205 (自然組)' : roomCode);
           const idx = (g - 1) * 10 + (c - 1);
+          // 9 個欄位：0=早自習(導師), 1~7=第一~七節, 8=第八節
+          const proctorArr = Array.from({ length: 9 }, (_, pIdx) => {
+            if (pIdx === 0) return teachers[idx % teachers.length]; // 早自習導師
+            if (pIdx === 8) return ''; // 第八節段考通常無監考
+            return teachers[(idx + pIdx * 3) % teachers.length];
+          });
           rooms.push({
             room: label,
             roomNum: Number(roomCode),
             grade: String(g),
             isPE: isPE,
-            proctors: Array.from({ length: 7 }, (_, pIdx) => teachers[(idx + pIdx * 3) % teachers.length])
+            proctors: proctorArr
           });
         }
       }
@@ -621,7 +657,7 @@
       gradeFilter: 'ALL',
       viewMode: 'CARDS',
       isSimMode: true,
-      simSeconds: 9 * 3600 + 2 * 60 // 預設模擬 09:02:00（呈現第一→第二節交接中狀態）
+      simSeconds: 9 * 3600 + 2 * 60 // 預設模擬 09:02:00（呈現階段2：09:00-09:05 入班交接進行中）
     };
 
     function loadState() {
@@ -650,7 +686,6 @@
 
     function parseTimeRange(rawStr) {
       if (!rawStr) return null;
-      // 支援 08:10~08:25、0810-0825、13:00-13:30
       const match = rawStr.match(/(\d{1,2}):?(\d{2})\s*[~\-–—至]\s*(\d{1,2}):?(\d{2})/);
       if (!match) return null;
       const startH = Number(match[1]), startM = Number(match[2]);
@@ -675,13 +710,20 @@
       return `${hh}:${mm}:${ss}`;
     }
 
+    function formatShortMMSS(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${mm}:${ss}`;
+    }
+
     function getCurrentSeconds() {
       if (state.isSimMode) return state.simSeconds;
       const now = new Date();
       return now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
     }
 
-    // 智慧解析某班級在當前考節實際應考科目（例如 201 抓出「自習」、205 抓出「物理」、110 抓出「歷史」）
+    // 智慧解析某班級在當前考節實際應考科目
     function resolveRoomSubject(session, roomObj) {
       if (!session || !session.subjects) return '';
       const rawGroupText = roomObj.isPE
@@ -692,12 +734,10 @@
       const roomCodeStr = String(roomObj.roomNum || (roomObj.room.match(/\d{3}/)?.[0] || ''));
       const roomNum = Number(roomCodeStr);
 
-      // 嘗試比對括號內的班級範圍或列表，例如：物理(205~209)、歷史(110)、數學(110、210、310)
       const lines = rawGroupText.split(/\n+/).map(s => s.trim()).filter(Boolean);
       const matchedSubjects = [];
 
       for (const line of lines) {
-        // 尋找所有 "科目(範圍)" 片段
         const segmentRegex = /([^\s()（）]+)\s*[（(]([^)）]+)[)）]/g;
         let m;
         let hasParentheses = false;
@@ -722,140 +762,238 @@
 
     function isRoomInScope(roomNum, roomCodeStr, scopeStr) {
       if (!roomCodeStr) return false;
-      // 支援 201~204 或 201-204
       const rangeMatches = [...scopeStr.matchAll(/(\d{3})\s*[~\-–—]\s*(\d{3})/g)];
       for (const rm of rangeMatches) {
         const start = Number(rm[1]), end = Number(rm[2]);
         if (roomNum >= start && roomNum <= end) return true;
       }
-      // 支援單獨列舉 110、210、310
       const singles = scopeStr.match(/\d{3}/g) || [];
       if (singles.includes(roomCodeStr)) return true;
       return false;
     }
 
-    // 計算原課表 1~7 節隨堂狀態
+    /**
+     * 核心：三階段交接狀態判定器
+     * 1. STAGE_2_HANDOVER_NOW (交接進行中)：落在下一節設定的 handoverRange（如 09:00-09:05、13:55-14:00）
+     * 2. STAGE_1_HANDOVER_SOON (即將交接)：落在當前節下課前 5 分鐘（如 08:55-09:00），或下課後至交接前緩衝（如 13:50-13:55）
+     * 3. STAGE_3_TAKEN_OVER / ACTIVE (接手監考中 / 正常隨堂)：已過交接時間（如 09:05 之後），由下一節老師正式接手監考
+     */
     function evaluatePeriodStatus(curSec) {
-      let currentPeriodIdx = -1;
-      let handoverPeriodIdx = -1;
-      let statusText = '非上課時段';
-      let statusType = 'IDLE';
+      const parsedPeriods = state.periods.map(p => ({
+        ...p,
+        main: parseTimeRange(p.range),
+        handover: parseTimeRange(p.handoverRange)
+      }));
 
-      const parsedPeriods = state.periods.map(p => parseTimeRange(p.range));
-
+      // 優先檢查：是否正處於某節次的「正式入班交接 5 分鐘視窗」（例如 09:00-09:05、10:00-10:05、13:55-14:00）
       for (let i = 0; i < parsedPeriods.length; i++) {
-        const p = parsedPeriods[i];
-        if (!p) continue;
-
-        if (curSec >= p.startSec && curSec < p.endSec) {
-          currentPeriodIdx = i;
-          const remainToEnd = p.endSec - curSec;
-          if (remainToEnd <= 300 && i + 1 < parsedPeriods.length) {
-            handoverPeriodIdx = i + 1;
-            statusType = 'HANDOVER_SOON';
-            statusText = `${state.periods[i].name}隨堂・${Math.ceil(remainToEnd / 60)}分後交接${state.periods[i + 1].name}`;
-          } else {
-            statusType = 'ACTIVE';
-            statusText = `目前隨堂：${state.periods[i].name} (${state.periods[i].range})`;
-          }
-          return { currentPeriodIdx, handoverPeriodIdx, statusText, statusType };
-        }
-
-        const prevEnd = i === 0 ? p.startSec - 900 : (parsedPeriods[i - 1]?.endSec ?? p.startSec - 900);
-        if (curSec >= prevEnd && curSec < p.startSec) {
-          handoverPeriodIdx = i;
-          statusType = 'BETWEEN';
-          statusText = `原課表下課交接中 → ${state.periods[i].name} (${state.periods[i].range})`;
-          return { currentPeriodIdx, handoverPeriodIdx, statusText, statusType };
+        const h = parsedPeriods[i].handover;
+        if (h && curSec >= h.startSec && curSec < h.endSec) {
+          const prevIdx = i > 0 ? i - 1 : -1;
+          return {
+            stage: 'STAGE_2_HANDOVER_NOW',
+            currentPeriodIdx: prevIdx,
+            nextPeriodIdx: i,
+            handoverRemainSec: h.endSec - curSec,
+            handoverWindowText: h.rangeText,
+            statusText: `交接進行中 (${h.rangeText})：${prevIdx >= 0 ? parsedPeriods[prevIdx].name : ''} → ${parsedPeriods[i].name}老師入班`
+          };
         }
       }
 
-      return { currentPeriodIdx, handoverPeriodIdx, statusText, statusType };
+      // 檢查是否處於某節原課表時間內，或其緊鄰的下課區間
+      for (let i = 0; i < parsedPeriods.length; i++) {
+        const cur = parsedPeriods[i];
+        const m = cur.main;
+        if (!m) continue;
+
+        // A. 正在第 i 節課堂時段內（如 08:10-09:00 或 09:10-10:00）
+        if (curSec >= m.startSec && curSec < m.endSec) {
+          const next = parsedPeriods[i + 1];
+          const remainToEnd = m.endSec - curSec;
+
+          // 階段 1：下課前 5 分鐘，且下一節有設定交接時段（如 08:55-09:00 預告 09:00 交接第二節）
+          if (remainToEnd <= 300 && next && next.handover) {
+            return {
+              stage: 'STAGE_1_HANDOVER_SOON',
+              currentPeriodIdx: i,
+              nextPeriodIdx: i + 1,
+              handoverRemainSec: next.handover.startSec - curSec,
+              handoverWindowText: next.handover.rangeText,
+              statusText: `即將交接：${next.handover.startText} 由${next.name}老師入班接手`
+            };
+          }
+
+          // 階段 3：若本節有早於原鐘點的交接（例如第二節 09:05 已交接），09:10-10:00 顯示為「接手監考中」
+          const isTakenOver = Boolean(cur.handover);
+          return {
+            stage: isTakenOver ? 'STAGE_3_TAKEN_OVER' : 'ACTIVE',
+            currentPeriodIdx: i,
+            nextPeriodIdx: -1,
+            handoverRemainSec: 0,
+            handoverWindowText: cur.handover ? cur.handover.rangeText : '',
+            statusText: isTakenOver
+              ? `${cur.name}隨堂（${cur.handover.endText} 已交接接手・${cur.range}）`
+              : `目前隨堂：${cur.name} (${cur.range})`
+          };
+        }
+
+        // B. 處於第 i 節下課後的空檔（如 09:05-09:10 已交接完畢等待 09:10 鐘響，或 13:50-13:55 準備交接）
+        const next = parsedPeriods[i + 1];
+        if (next && next.main && curSec >= m.endSec && curSec < next.main.startSec) {
+          // 若尚未到下一節的 handover.startSec（例如 13:50-13:55，交接在 13:55），視為階段 1 預告
+          if (next.handover && curSec < next.handover.startSec) {
+            return {
+              stage: 'STAGE_1_HANDOVER_SOON',
+              currentPeriodIdx: i,
+              nextPeriodIdx: i + 1,
+              handoverRemainSec: next.handover.startSec - curSec,
+              handoverWindowText: next.handover.rangeText,
+              statusText: `即將交接：${next.handover.startText} 由${next.name}老師入班接手`
+            };
+          }
+          // 若已過交接時間（如 09:05-09:10 已交接完畢），直接視為階段 3「已交接／接手監考中」
+          if (next.handover && curSec >= next.handover.endSec) {
+            return {
+              stage: 'STAGE_3_TAKEN_OVER',
+              currentPeriodIdx: i + 1,
+              nextPeriodIdx: -1,
+              handoverRemainSec: 0,
+              handoverWindowText: next.handover.rangeText,
+              statusText: `${next.name}隨堂（${next.handover.endText} 已交接接手）`
+            };
+          }
+          // 一般下課轉場（無特別設定交接視窗時，如早自習 08:00 -> 第一節 08:10）
+          return {
+            stage: 'BETWEEN_NORMAL',
+            currentPeriodIdx: i + 1,
+            nextPeriodIdx: -1,
+            handoverRemainSec: next.main.startSec - curSec,
+            handoverWindowText: '',
+            statusText: `課間預備 → ${next.name} (${next.range})`
+          };
+        }
+      }
+
+      // 預設 fallback（例如 08:00-08:10 領卷時間，對應第一節老師）
+      const p1Idx = parsedPeriods.findIndex(p => p.name.includes('第一'));
+      const fallbackIdx = p1Idx >= 0 ? p1Idx : 0;
+      return {
+        stage: 'IDLE',
+        currentPeriodIdx: fallbackIdx,
+        nextPeriodIdx: -1,
+        handoverRemainSec: 0,
+        handoverWindowText: '',
+        statusText: `待命（下一隨堂：${parsedPeriods[fallbackIdx]?.name || '第一節'}）`
+      };
     }
 
-    // 整合「考程狀態」與「原課表交接狀態」
+    // 整合「考程狀態」與「三階段交接狀態」，決定每張考場卡片的視覺與主要/接手教師
     function getUnifiedRoomCardStatus(activePhase, examRemainingSec, periodState) {
-      const pIdx = periodState.currentPeriodIdx;
-      const hIdx = periodState.handoverPeriodIdx;
+      const curIdx = periodState.currentPeriodIdx;
+      const nextIdx = periodState.nextPeriodIdx;
 
-      if (periodState.statusType === 'HANDOVER_SOON') {
+      // 【階段 2：交接進行中（09:00-09:05、10:00-10:05、13:55-14:00 等）】
+      if (periodState.stage === 'STAGE_2_HANDOVER_NOW') {
         return {
-          badgeText: '交接中',
-          badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/50',
-          dotClass: 'bg-amber-400 animate-ping',
-          cardBorder: 'border-amber-500/70 bg-amber-950/15 card-handover',
-          primaryPeriodIdx: pIdx,
-          nextPeriodIdx: hIdx,
-          subNote: `即將交接 ${state.periods[hIdx]?.name || ''}`
-        };
-      }
-      if (periodState.statusType === 'BETWEEN') {
-        return {
-          badgeText: '交接中',
-          badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/50',
-          dotClass: 'bg-amber-400 animate-ping',
-          cardBorder: 'border-amber-500/70 bg-amber-950/15 card-handover',
-          primaryPeriodIdx: hIdx,
-          nextPeriodIdx: -1,
-          subNote: `${state.periods[hIdx]?.name || ''} 老師進班`
+          stage: periodState.stage,
+          badgeText: '交接進行中',
+          badgeClass: 'bg-orange-500/25 text-orange-300 border-orange-500/60',
+          dotClass: 'bg-orange-400 animate-ping',
+          cardBorder: 'border-orange-500/80 bg-orange-950/20 card-handover',
+          mainTeacherPeriodIdx: nextIdx, // 進班接手老師為主視覺
+          subTeacherPeriodIdx: curIdx,  // 標註原隨堂交出老師
+          subRoleLabel: '交出',
+          periodNote: `${state.periods[nextIdx]?.name || ''} 進班 (${periodState.handoverWindowText})`
         };
       }
 
+      // 【階段 1：即將交接（下課前 5 分鐘預告，如 08:55-09:00）】
+      if (periodState.stage === 'STAGE_1_HANDOVER_SOON') {
+        return {
+          stage: periodState.stage,
+          badgeText: '即將交接',
+          badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/50',
+          dotClass: 'bg-amber-400 animate-pulse',
+          cardBorder: 'border-amber-500/60 bg-amber-950/15',
+          mainTeacherPeriodIdx: curIdx,  // 仍在班上的原節次老師
+          subTeacherPeriodIdx: nextIdx,  // 預告即將來接手的老師
+          subRoleLabel: '接手',
+          periodNote: `${state.periods[curIdx]?.name || ''} → ${periodState.handoverWindowText.split('~')[0]}交接`
+        };
+      }
+
+      // 【考試進行中：最後 5 分鐘收卷警示 vs 正常監考（含階段 3 已交接接手）】
       if (activePhase === 'EXAM') {
+        const isTakenOver = periodState.stage === 'STAGE_3_TAKEN_OVER';
         if (examRemainingSec <= 300) {
           return {
+            stage: periodState.stage,
             badgeText: '收卷',
             badgeClass: 'bg-red-500/20 text-red-300 border-red-500/50',
             dotClass: 'bg-red-400 animate-ping',
-            cardBorder: 'border-red-500/70 bg-red-950/15',
-            primaryPeriodIdx: pIdx,
-            nextPeriodIdx: -1,
-            subNote: state.periods[pIdx]?.name || ''
+            cardBorder: 'border-red-500/75 bg-red-950/20',
+            mainTeacherPeriodIdx: curIdx,
+            subTeacherPeriodIdx: -1,
+            subRoleLabel: '',
+            periodNote: `${state.periods[curIdx]?.name || ''} 負責收卷`
           };
         }
         return {
-          badgeText: '監考中',
+          stage: periodState.stage,
+          badgeText: isTakenOver ? '接手監考' : '監考中',
           badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
           dotClass: 'bg-emerald-400',
           cardBorder: 'border-slate-800 hover:border-emerald-500/50 bg-slate-950/80',
-          primaryPeriodIdx: pIdx,
-          nextPeriodIdx: -1,
-          subNote: state.periods[pIdx]?.name || ''
+          mainTeacherPeriodIdx: curIdx,
+          subTeacherPeriodIdx: -1,
+          subRoleLabel: '',
+          periodNote: isTakenOver
+            ? `${state.periods[curIdx]?.name || ''}（已交接接手）`
+            : (state.periods[curIdx]?.name || '')
         };
       }
 
+      // 【教師領卷時段】
       if (activePhase === 'PICKUP') {
         return {
+          stage: periodState.stage,
           badgeText: '教師領卷',
           badgeClass: 'bg-violet-500/20 text-violet-300 border-violet-500/40',
           dotClass: 'bg-violet-400 animate-pulse',
           cardBorder: 'border-violet-500/50 bg-violet-950/15',
-          primaryPeriodIdx: pIdx !== -1 ? pIdx : (hIdx !== -1 ? hIdx : 0),
-          nextPeriodIdx: -1,
-          subNote: '試務中心領卷'
+          mainTeacherPeriodIdx: curIdx,
+          subTeacherPeriodIdx: -1,
+          subRoleLabel: '',
+          periodNote: `${state.periods[curIdx]?.name || ''} 領卷`
         };
       }
 
+      // 【休息 / 入班預備時段】
       if (activePhase === 'REST') {
         return {
+          stage: periodState.stage,
           badgeText: '預備 / 休息',
           badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
           dotClass: 'bg-sky-400',
           cardBorder: 'border-slate-800 hover:border-sky-500/40 bg-slate-950/70',
-          primaryPeriodIdx: pIdx !== -1 ? pIdx : (hIdx !== -1 ? hIdx : 0),
-          nextPeriodIdx: -1,
-          subNote: state.periods[pIdx]?.name || '入班預備'
+          mainTeacherPeriodIdx: curIdx,
+          subTeacherPeriodIdx: -1,
+          subRoleLabel: '',
+          periodNote: `${state.periods[curIdx]?.name || ''} 入班預備`
         };
       }
 
       return {
-        badgeText: pIdx !== -1 ? '隨堂中' : '待機',
+        stage: periodState.stage,
+        badgeText: '待機',
         badgeClass: 'bg-slate-800 text-slate-400 border-slate-700',
         dotClass: 'bg-slate-500',
         cardBorder: 'border-slate-800/80 bg-slate-950/50',
-        primaryPeriodIdx: pIdx !== -1 ? pIdx : 0,
-        nextPeriodIdx: -1,
-        subNote: pIdx !== -1 ? state.periods[pIdx]?.name : '第一節預備'
+        mainTeacherPeriodIdx: curIdx,
+        subTeacherPeriodIdx: -1,
+        subRoleLabel: '',
+        periodNote: state.periods[curIdx]?.name || ''
       };
     }
 
@@ -868,7 +1006,7 @@
         const e = parseTimeRange(item.examRaw);
         if (!e) return;
         if (Math.max(p.startSec, e.startSec) < Math.min(p.endSec, e.endSec)) {
-          hits.push({ name: item.name, g1: item.subjects.g1 });
+          hits.push({ name: item.name });
         }
       });
       return hits;
@@ -901,9 +1039,9 @@
         jumpBtn.classList.add('hidden');
       }
 
-      // 1. 比對當日考程時間軸（領卷 -> 休息/預備 -> 正式考試）
+      // 1. 比對當日考程時間軸
       let activeSessionIdx = -1;
-      let activePhase = 'IDLE'; // PICKUP | REST | EXAM | IDLE
+      let activePhase = 'IDLE';
       let targetStart = 0;
       let targetEnd = 0;
       let rangeDisplay = '';
@@ -1067,20 +1205,39 @@
       latestExamRemaining = remaining;
       latestActiveSessionIdx = activeSessionIdx;
 
-      // 2. 比對下方原始課表 1~7 節時間軸
+      // 2. 比對三階段隨堂交接狀態
       const periodState = evaluatePeriodStatus(curSec);
       const pill = document.getElementById('handoverStatusPill');
+      const banner = document.getElementById('handoverAlertBanner');
       pill.textContent = periodState.statusText;
-      if (periodState.statusType === 'HANDOVER_SOON' || periodState.statusType === 'BETWEEN') {
+
+      if (periodState.stage === 'STAGE_2_HANDOVER_NOW') {
+        pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-500/25 text-orange-300 border border-orange-500/50';
+        banner.classList.remove('hidden');
+        banner.className = 'mb-3 rounded-xl px-3.5 py-2.5 border bg-orange-500/15 border-orange-500/50 text-orange-200 flex items-center justify-between gap-3';
+        document.getElementById('handoverBannerIcon').className = 'w-2.5 h-2.5 rounded-full bg-orange-400 animate-ping shrink-0';
+        document.getElementById('handoverBannerTitle').textContent = `【入班監考交接中】${state.periods[periodState.nextPeriodIdx]?.name || ''}老師進班接手`;
+        document.getElementById('handoverBannerSub').textContent = `時段 ${periodState.handoverWindowText}・請確認各考場隨堂教師完成交接`;
+        document.getElementById('handoverBannerTimer').textContent = formatShortMMSS(periodState.handoverRemainSec);
+      } else if (periodState.stage === 'STAGE_1_HANDOVER_SOON') {
         pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
-      } else if (periodState.statusType === 'ACTIVE') {
-        pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        banner.classList.remove('hidden');
+        banner.className = 'mb-3 rounded-xl px-3.5 py-2.5 border bg-amber-500/15 border-amber-500/40 text-amber-200 flex items-center justify-between gap-3';
+        document.getElementById('handoverBannerIcon').className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0';
+        document.getElementById('handoverBannerTitle').textContent = `【即將交接預告】${state.periods[periodState.nextPeriodIdx]?.name || ''}老師準備入班`;
+        document.getElementById('handoverBannerSub').textContent = `將於 ${periodState.handoverWindowText.split('~')[0]} 進行入班交接（提早於原課表上課前 5 分鐘）`;
+        document.getElementById('handoverBannerTimer').textContent = formatShortMMSS(periodState.handoverRemainSec);
       } else {
-        pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-slate-400 border border-slate-700';
+        banner.classList.add('hidden');
+        if (periodState.stage === 'STAGE_3_TAKEN_OVER' || periodState.stage === 'ACTIVE') {
+          pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        } else {
+          pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-slate-400 border border-slate-700';
+        }
       }
 
       const isUrgentFiveMin = activePhase === 'EXAM' && remaining <= 300;
-      const sig = `${state.activeDayIdx}-${activeSessionIdx}-${activePhase}-${isUrgentFiveMin}-${periodState.currentPeriodIdx}-${periodState.handoverPeriodIdx}-${periodState.statusType}`;
+      const sig = `${state.activeDayIdx}-${activeSessionIdx}-${activePhase}-${isUrgentFiveMin}-${periodState.stage}-${periodState.currentPeriodIdx}-${periodState.nextPeriodIdx}`;
       if (sig !== lastRenderSignature) {
         lastRenderSignature = sig;
         renderDayTabs();
@@ -1134,7 +1291,6 @@
       openScheduleEditorModal();
     }
 
-    // 渲染上方多日分年級考程表
     function renderScheduleTable(activeIdx = -1, activePhase = 'IDLE') {
       const day = getActiveDay();
       const head = document.getElementById('scheduleTableHead');
@@ -1189,7 +1345,6 @@
       }).join('');
     }
 
-    // 統一渲染入口：卡片框框模式 or 7節總表模式
     function renderProctorView(forcedPeriodState = null) {
       const pState = forcedPeriodState || evaluatePeriodStatus(getCurrentSeconds());
       const search = document.getElementById('proctorSearchInput').value.trim().toLowerCase();
@@ -1209,12 +1364,11 @@
       }
     }
 
-    // 視圖 A：渲染「班級 + 該班當下考科 + 監考老師 + 狀態」卡片網格
     function renderProctorCards(pState, search) {
       const grid = document.getElementById('proctorCardsGrid');
       const unified = getUnifiedRoomCardStatus(latestExamPhase, latestExamRemaining, pState);
-      const pIdx = unified.primaryPeriodIdx >= 0 ? unified.primaryPeriodIdx : 0;
-      const nIdx = unified.nextPeriodIdx;
+      const mainIdx = unified.mainTeacherPeriodIdx >= 0 ? unified.mainTeacherPeriodIdx : 1;
+      const subIdx = unified.subTeacherPeriodIdx;
 
       const day = getActiveDay();
       const targetSession = latestActiveSessionIdx >= 0 ? day.sessions[latestActiveSessionIdx] : day.sessions[0];
@@ -1223,10 +1377,10 @@
         if (state.gradeFilter === 'PE' && !row.isPE) return false;
         if (['1', '2', '3'].includes(state.gradeFilter) && (row.grade !== state.gradeFilter || row.isPE)) return false;
         if (!search) return true;
-        const curTeacher = (row.proctors[pIdx] || '').toLowerCase();
-        const nextTeacher = nIdx >= 0 ? (row.proctors[nIdx] || '').toLowerCase() : '';
+        const mainT = (row.proctors[mainIdx] || '').toLowerCase();
+        const subT = subIdx >= 0 ? (row.proctors[subIdx] || '').toLowerCase() : '';
         const roomSubj = resolveRoomSubject(targetSession, row).toLowerCase();
-        return row.room.toLowerCase().includes(search) || curTeacher.includes(search) || nextTeacher.includes(search) || roomSubj.includes(search);
+        return row.room.toLowerCase().includes(search) || mainT.includes(search) || subT.includes(search) || roomSubj.includes(search);
       });
 
       if (filtered.length === 0) {
@@ -1236,15 +1390,17 @@
 
       grid.innerHTML = filtered.map(row => {
         const realIdx = state.proctors.indexOf(row);
-        const teacher = row.proctors[pIdx] || '未排定';
-        const nextTeacher = nIdx >= 0 ? (row.proctors[nIdx] || '') : '';
-        const isTeacherMatch = search && teacher.toLowerCase().includes(search);
+        const mainTeacher = row.proctors[mainIdx] || '未排定';
+        const subTeacher = subIdx >= 0 ? (row.proctors[subIdx] || '未排定') : '';
+        const isTeacherMatch = search && (mainTeacher.toLowerCase().includes(search) || subTeacher.toLowerCase().includes(search));
         const roomSubj = resolveRoomSubject(targetSession, row);
         const isSelfStudy = roomSubj.includes('自習') || roomSubj.includes('專項');
 
+        const subRowColor = unified.stage === 'STAGE_2_HANDOVER_NOW' ? 'text-slate-400' : 'text-amber-300';
+
         return `
           <div class="rounded-xl border-2 p-3.5 transition-all flex flex-col justify-between ${unified.cardBorder}">
-            <!-- 第 1 項：班級 + 狀態 -->
+            <!-- 第 1 項：班級 + 三階段狀態徽章 -->
             <div class="flex items-center justify-between gap-2 mb-1.5">
               <span class="font-mono-num text-base font-black text-white tracking-tight">
                 ${escapeHtml(row.room)}
@@ -1264,19 +1420,19 @@
               </span>
             </div>
 
-            <!-- 第 3 項：監考老師（點擊可原地修改） -->
-            <div onclick="editProctorCell(${realIdx}, ${pIdx})" title="點擊修改此節隨堂監考老師"
+            <!-- 第 3 項：主要隨堂監考教師 + 交接對照 -->
+            <div onclick="editProctorCell(${realIdx}, ${mainIdx})" title="點擊修改此節隨堂監考老師"
                  class="bg-slate-900/90 hover:bg-slate-800 border border-slate-800/90 rounded-lg px-3 py-2 cursor-pointer transition group">
               <div class="flex items-center justify-between text-[11px] text-slate-400 mb-0.5">
-                <span>${escapeHtml(unified.subNote)}</span>
-                <i data-lucide="pencil" class="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 text-sky-400 transition"></i>
+                <span class="truncate">${escapeHtml(unified.periodNote)}</span>
+                <i data-lucide="pencil" class="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 text-sky-400 transition shrink-0"></i>
               </div>
               <div class="text-base font-black truncate ${isTeacherMatch ? 'text-amber-300 underline' : 'text-white'}">
-                ${escapeHtml(teacher)}
+                ${escapeHtml(mainTeacher)}
               </div>
-              ${nextTeacher ? `
-                <div class="mt-1 pt-1 border-t border-slate-800/80 text-[11px] text-amber-300 font-bold truncate">
-                  接手：${escapeHtml(nextTeacher)}
+              ${subIdx >= 0 ? `
+                <div class="mt-1.5 pt-1 border-t border-slate-800/80 text-[11px] ${subRowColor} font-bold flex items-center justify-between gap-1">
+                  <span class="truncate">${unified.subRoleLabel}：${escapeHtml(subTeacher)} (${escapeHtml(state.periods[subIdx]?.name || '')})</span>
                 </div>
               ` : ''}
             </div>
@@ -1286,7 +1442,6 @@
       lucide.createIcons();
     }
 
-    // 視圖 B：渲染完整 1~7 節總表
     function renderProctorTable(pState, search) {
       const head = document.getElementById('proctorTableHead');
       const body = document.getElementById('proctorTableBody');
@@ -1294,15 +1449,19 @@
       let headHtml = `<th class="py-3 px-4 text-xs font-black text-slate-300 w-36 border-r border-slate-800 bg-slate-900">考場</th>`;
       state.periods.forEach((period, pIdx) => {
         const isCurrent = pIdx === pState.currentPeriodIdx;
-        const isHandover = pIdx === pState.handoverPeriodIdx;
-        const headerCls = isCurrent
-          ? 'bg-emerald-500/20 border-t-2 border-emerald-400'
-          : (isHandover ? 'bg-amber-500/20 border-t-2 border-amber-400' : '');
+        const isHandoverTarget = pIdx === pState.nextPeriodIdx;
+        const headerCls = isHandoverTarget
+          ? 'bg-orange-500/20 border-t-2 border-orange-400'
+          : (isCurrent ? 'bg-emerald-500/20 border-t-2 border-emerald-400' : '');
 
         const overlaps = getOverlappingExamLabels(period.range);
         const overlapHtml = overlaps.length > 0
           ? overlaps.map(o => `<div class="text-[10px] text-sky-300 font-bold truncate">${escapeHtml(o.name)}</div>`).join('')
           : `<div class="text-[10px] text-slate-500">無考試重疊</div>`;
+
+        const handoverBadge = period.handoverRange
+          ? `<div class="text-[10px] text-orange-300 font-mono-num">交接 ${escapeHtml(period.handoverRange)}</div>`
+          : '';
 
         headHtml += `
           <th class="py-2.5 px-3 text-left align-top min-w-[135px] ${headerCls}">
@@ -1311,6 +1470,7 @@
               <button onclick="jumpToPeriod(${pIdx})" class="text-[10px] text-slate-500 hover:text-sky-400">▶</button>
             </div>
             <div class="font-mono-num text-[11px] text-slate-400">${escapeHtml(period.range)}</div>
+            ${handoverBadge}
             ${overlapHtml}
           </th>`;
       });
@@ -1329,8 +1489,8 @@
         state.periods.forEach((_, pIdx) => {
           const teacher = row.proctors[pIdx] || '';
           const isCurrent = pIdx === pState.currentPeriodIdx;
-          const isHandover = pIdx === pState.handoverPeriodIdx;
-          const colCls = isCurrent ? 'bg-emerald-500/10' : (isHandover ? 'bg-amber-500/10' : '');
+          const isHandoverTarget = pIdx === pState.nextPeriodIdx;
+          const colCls = isHandoverTarget ? 'bg-orange-500/10' : (isCurrent ? 'bg-emerald-500/10' : '');
           cellsHtml += `
             <td onclick="editProctorCell(${realIdx}, ${pIdx})" class="py-2 px-3 cell-editable ${colCls} text-slate-200 font-medium">
               ${escapeHtml(teacher || '—')}
@@ -1355,7 +1515,7 @@
       renderProctorView();
     }
 
-    // === 直接上傳解析 .xlsx 考程表（支援合併儲存格與多日結構） ===
+    // === 直接上傳解析 .xlsx 考程表 ===
     function handleXlsxUpload(event) {
       const file = event.target.files?.[0];
       if (!file) return;
@@ -1367,7 +1527,6 @@
           const sheetName = workbook.SheetNames[0];
           const ws = workbook.Sheets[sheetName];
 
-          // 展開所有合併儲存格的值
           const range = XLSX.utils.decode_range(ws['!ref']);
           const grid = Array.from({ length: range.e.r + 1 }, () => Array(range.e.c + 1).fill(''));
 
@@ -1412,13 +1571,12 @@
     }
 
     function parseTeacherScheduleGrid(grid) {
-      // 找出所有「第X天」起始列
       const dayBlocks = [];
       for (let r = 0; r < grid.length; r++) {
         const firstCell = grid[r][0] || '';
         if (/第[一二三四五六七八九十\d]+天/.test(firstCell)) {
           if (dayBlocks.length > 0 && dayBlocks[dayBlocks.length - 1].label === firstCell && r === dayBlocks[dayBlocks.length - 1].startRow + 1) {
-            continue; // 跳過跨兩列的合併標題
+            continue;
           }
           dayBlocks.push({ label: firstCell, startRow: r });
         }
@@ -1503,7 +1661,6 @@
                 curSession._examEnd = parsed.endText;
                 curSession.examRaw = `${curSession._examStart}~${curSession._examEnd}`;
               }
-              // 若體育班在後半段轉為「專項訓練」，自動補註於體育班考科欄
               if (pe && pe !== curSession.subjects.pe && pe.includes('專項')) {
                 curSession.subjects.pe = `${curSession.subjects.pe}(${curSession._examStart}-${parsed.startText})\n${pe}(${parsed.startText}~)`;
               }
@@ -1667,7 +1824,7 @@
       updateDashboardClockAndTimer();
     }
 
-    // === 監考表 TSV 貼上 ===
+    // === 監考表 TSV 貼上（相容 7 節與 9 節完整課表） ===
     function parseExcelTSV(rawText) {
       const rows = [];
       let curRow = [];
@@ -1719,12 +1876,22 @@
         const grade = codeMatch ? codeMatch[1] : '1';
         const roomNum = codeMatch ? Number(`${codeMatch[1]}${codeMatch[2]}`) : 0;
         const isPE = roomStr.includes('體育') || (codeMatch && codeMatch[2] === '10');
+
+        const teacherCols = cols.slice(1);
+        let mappedProctors = Array(state.periods.length).fill('');
+        // 若貼上 7 欄（第一節~第七節）且系統為 9 節（含早自習、第八節），自動對齊至索引 1~7
+        if (teacherCols.length <= 7 && state.periods.length === 9 && state.periods[0].name.includes('早自習')) {
+          teacherCols.forEach((t, i) => { mappedProctors[i + 1] = t; });
+        } else {
+          teacherCols.forEach((t, i) => { if (i < mappedProctors.length) mappedProctors[i] = t; });
+        }
+
         newList.push({
           room: roomStr,
           roomNum,
           grade,
           isPE,
-          proctors: cols.slice(1)
+          proctors: mappedProctors
         });
       });
       if (newList.length === 0) { alert('無法解析有效的考場資料列。'); return; }
@@ -1737,9 +1904,10 @@
     function openPeriodConfigModal() {
       const list = document.getElementById('periodEditorList');
       list.innerHTML = state.periods.map(p => `
-        <div class="flex items-center gap-2 bg-slate-950 p-2 rounded-lg border border-slate-800 period-edit-row">
-          <input type="text" value="${escapeHtml(p.name)}" class="period-name bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-bold text-white w-24" />
-          <input type="text" value="${escapeHtml(p.range)}" placeholder="08:10-09:00" class="period-range font-mono-num bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-sky-300 flex-1" />
+        <div class="grid grid-cols-12 items-center gap-2 bg-slate-950 p-2 rounded-lg border border-slate-800 period-edit-row">
+          <input type="text" value="${escapeHtml(p.name)}" class="col-span-3 period-name bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs font-bold text-white" />
+          <input type="text" value="${escapeHtml(p.range)}" placeholder="08:10-09:00" class="col-span-5 period-range font-mono-num bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-sky-300" />
+          <input type="text" value="${escapeHtml(p.handoverRange || '')}" placeholder="例 09:00-09:05" class="col-span-4 period-handover font-mono-num bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-orange-300" />
         </div>
       `).join('');
       document.getElementById('periodConfigModal').classList.remove('hidden');
@@ -1751,7 +1919,8 @@
       rows.forEach(r => {
         const name = r.querySelector('.period-name').value.trim();
         const range = r.querySelector('.period-range').value.trim();
-        if (name && range) updated.push({ name, range });
+        const handoverRange = r.querySelector('.period-handover').value.trim();
+        if (name && range) updated.push({ name, range, handoverRange });
       });
       if (updated.length > 0) {
         state.periods = updated;
@@ -1896,10 +2065,10 @@
     function jumpToPeriod(pIdx) {
       const period = state.periods[pIdx];
       if (!period) return;
+      const h = parseTimeRange(period.handoverRange);
       const p = parseTimeRange(period.range);
-      if (!p) return;
       state.isSimMode = true;
-      state.simSeconds = p.startSec + 60;
+      state.simSeconds = h ? (h.startSec + 60) : (p ? p.startSec + 60 : state.simSeconds);
       lastRenderSignature = '';
       updateDashboardClockAndTimer();
     }
