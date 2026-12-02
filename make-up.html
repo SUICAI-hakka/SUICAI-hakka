@@ -182,17 +182,12 @@
                 <button onclick="clearFinishedTasks()" class="px-3 py-2 rounded-xl font-bold bg-slate-200/80 hover:bg-rose-100 dark:bg-slate-800 dark:hover:bg-rose-950/70 text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 transition">
                     🧹 清除已結束
                 </button>
-
-                <!-- 載入範例 -->
-                <button onclick="askLoadSampleData()" class="px-3 py-2 rounded-xl font-bold bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition">
-                    📥 載入範例資料
-                </button>
             </div>
         </div>
     </section>
 
     <!-- ==================== 主內容區：考場黑板公告 + 學生計時網格 ==================== -->
-    <main class="flex-1 max-w-[1920px] w-full mx-auto px-4 sm:px-6 py-5 flex flex-col lg:flex-row gap-5">
+    <main class="flex-1 max-w-[1920px] w-full mx-auto px-4 sm:px-6 py-5 flex flex-col lg:flex-row gap-5 min-w-0">
         
         <!-- 左側／頂部：考場注意事項黑板公告欄 -->
         <aside id="noticeBoardContainer" class="w-full lg:w-80 xl:w-96 shrink-0 flex flex-col">
@@ -224,7 +219,7 @@
         </aside>
 
         <!-- 右側／主要區域：補考學生獨立計時卡片網格 -->
-        <section class="flex-1 flex flex-col">
+        <section class="flex-1 flex flex-col min-w-0">
             <!-- 狀態統計列 -->
             <div id="statusSummaryBar" class="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600 dark:text-slate-400">
                 <div class="flex items-center gap-4 font-medium">
@@ -246,13 +241,10 @@
             <div id="emptyState" class="hidden flex-1 flex flex-col items-center justify-center bg-white/60 dark:bg-slate-900/40 rounded-3xl border-2 border-dashed border-slate-300 dark:border-slate-800 p-10 text-center my-4">
                 <div class="text-5xl mb-4">⏱️</div>
                 <h3 class="text-xl font-bold text-slate-800 dark:text-slate-200 mb-2">目前尚未建立任何補考計時任務</h3>
-                <p class="text-slate-500 dark:text-slate-400 max-w-md mb-6">點擊左上角的「新增補考學生」開始建立個別考生的倒數計時，或直接載入範例資料測試投影效果。</p>
+                <p class="text-slate-500 dark:text-slate-400 max-w-md mb-6">點擊左上角的「新增補考學生」開始建立個別考生的倒數計時。</p>
                 <div class="flex flex-wrap gap-3 justify-center">
                     <button onclick="addNewTask()" class="px-5 py-2.5 rounded-xl font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow transition">
                         ＋ 立即新增第一位學生
-                    </button>
-                    <button onclick="loadSampleData()" class="px-5 py-2.5 rounded-xl font-bold text-slate-700 dark:text-slate-200 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 transition">
-                        📥 載入範例資料
                     </button>
                 </div>
             </div>
@@ -280,70 +272,58 @@
 
     <!-- ==================== 核心邏輯腳本 ==================== -->
     <script>
-        /**
-         * 全域狀態與預設設定
-         */
-        const STORAGE_KEY = 'makeup_exam_timer_v1';
-        
-        const DEFAULT_NOTICE = `1. 請將手機、智慧型手錶關機並放置於書包內，違者依試場規則處理。\n2. 考試開始後 15 分鐘內不得交卷出場。\n3. 考試時間結束鐘響，請立即停止作答，靜候監考老師收卷。`;
+        const STORAGE_KEY = 'makeup_exam_timer_state_v1';
+        const PRESET_MINUTES = [30, 40, 45, 50, 60, 80, 90, 100];
 
         let appState = {
-            title: '補考考場計時看板',
-            notice: DEFAULT_NOTICE,
-            noticeFontSize: 'normal', // 'normal' | 'large'
-            noticeVisible: true,
-            warningMinutes: 10, // 黃色警示門檻（預設10分鐘）
-            isDark: true,
+            examRoomTitle: '補考考場計時看板',
+            warningMinutes: 10,
             isMuted: false,
+            isDark: true,
+            noticeVisible: true,
+            noticeFontSize: 'normal',
+            notice: '1. 請將手機關機並放置於講台前置物袋。\n2. 考試開始 15 分鐘後不得入場，未滿 30 分鐘不得交卷。\n3. 桌面僅限放置文具與准考證，嚴禁交談或左顧右盼。\n4. 鈴響後請立即停筆，靜候監考老師收卷。',
             tasks: []
         };
 
-        // 預設考試時長快速按鈕
-        const PRESET_MINUTES = [30, 40, 45, 50, 60, 80, 100];
-
-        // 計時器更新 Interval ID
-        let tickInterval = null;
-
         /**
-         * 初始化應用程式
+         * 初始化應用程式：讀取 LocalStorage、綁定事件並啟動高精準度時鐘引擎
          */
-        window.addEventListener('DOMContentLoaded', () => {
+        window.onload = function () {
             loadStateFromStorage();
-            applyTheme();
-            renderNoticeBoard();
-            document.getElementById('examRoomTitle').value = appState.title;
-            document.getElementById('warningThresholdInput').value = appState.warningMinutes;
-            updateMuteUI();
 
-            // 綁定標題與公告即時儲存
-            document.getElementById('examRoomTitle').addEventListener('input', (e) => {
-                appState.title = e.target.value;
+            // 同步 UI 控制項數值
+            const titleInput = document.getElementById('examRoomTitle');
+            titleInput.value = appState.examRoomTitle;
+            titleInput.addEventListener('input', (e) => {
+                appState.examRoomTitle = e.target.value;
                 saveStateToStorage();
             });
 
-            document.getElementById('noticeBoardText').addEventListener('input', (e) => {
+            document.getElementById('warningThresholdInput').value = appState.warningMinutes;
+
+            const noticeTextarea = document.getElementById('noticeBoardText');
+            noticeTextarea.addEventListener('input', (e) => {
                 appState.notice = e.target.value;
                 saveStateToStorage();
             });
 
-            // 若第一次使用且無任何任務，自動載入 2 筆範例讓老師一眼看懂介面
-            if (appState.tasks.length === 0 && !localStorage.getItem(STORAGE_KEY + '_initialized')) {
-                loadSampleData(true);
-                localStorage.setItem(STORAGE_KEY + '_initialized', 'true');
-            } else {
-                renderTasks();
-            }
+            applyTheme();
+            updateMuteUI();
+            renderNoticeBoard();
+            recalculateAllTasks();
+            renderTasks();
 
-            // 啟動系統時鐘與倒數計時引擎
+            // 啟動即時系統時鐘與每 250ms 校時迴圈
             updateSystemClock();
-            tickInterval = setInterval(() => {
+            setInterval(() => {
                 updateSystemClock();
-                tickTasks();
+                tickAllTasks();
             }, 250);
-        });
+        };
 
         /**
-         * 從 LocalStorage 讀取狀態
+         * 讀取與儲存 LocalStorage
          */
         function loadStateFromStorage() {
             try {
@@ -352,203 +332,189 @@
                     const parsed = JSON.parse(raw);
                     appState = { ...appState, ...parsed };
                 }
-            } catch (err) {
-                console.error('讀取儲存資料失敗:', err);
+            } catch (e) {
+                console.warn('讀取 LocalStorage 失敗:', e);
             }
         }
 
-        /**
-         * 將狀態儲存至 LocalStorage
-         */
         function saveStateToStorage() {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-            } catch (err) {
-                console.error('儲存資料失敗:', err);
+            } catch (e) {
+                console.warn('儲存 LocalStorage 失敗:', e);
             }
         }
 
         /**
-         * 更新頂部即時系統時鐘（台灣繁體格式）
+         * 更新頂部即時系統時鐘與日期
          */
         function updateSystemClock() {
             const now = new Date();
-            const year = now.getFullYear();
-            const month = String(now.getMonth() + 1).padStart(2, '0');
-            const day = String(now.getDate()).padStart(2, '0');
-            const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
-            const weekDay = weekDays[now.getDay()];
+            const days = ['日', '一', '二', '三', '四', '五', '六'];
+            const dateStr = `${now.getFullYear()}年${String(now.getMonth() + 1).padStart(2, '0')}月${String(now.getDate()).padStart(2, '0')}日 (週${days[now.getDay()]})`;
+            const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
 
-            const hours = String(now.getHours()).padStart(2, '0');
-            const minutes = String(now.getMinutes()).padStart(2, '0');
-            const seconds = String(now.getSeconds()).padStart(2, '0');
-
-            document.getElementById('currentDateDisplay').textContent = `${year} 年 ${month} 月 ${day} 日（週${weekDay}）`;
-            document.getElementById('currentTimeDisplay').textContent = `${hours}:${minutes}:${seconds}`;
+            const dateEl = document.getElementById('currentDateDisplay');
+            const timeEl = document.getElementById('currentTimeDisplay');
+            if (dateEl) dateEl.textContent = dateStr;
+            if (timeEl) timeEl.textContent = timeStr;
         }
 
         /**
-         * 時間格式化工具：將時間戳轉為 HH:MM 或 HH:MM:SS
+         * 格式化時間戳為 HH:MM 或 HH:MM:SS
          */
-        function formatClockTime(timestamp, includeSeconds = false) {
-            if (!timestamp) return '--:--';
-            const d = new Date(timestamp);
-            const h = String(d.getHours()).padStart(2, '0');
-            const m = String(d.getMinutes()).padStart(2, '0');
-            if (!includeSeconds) return `${h}:${m}`;
-            const s = String(d.getSeconds()).padStart(2, '0');
-            return `${h}:${m}:${s}`;
+        function formatClockTime(ts, showSeconds = false) {
+            if (!ts) return '--:--';
+            const d = new Date(ts);
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            if (!showSeconds) return `${hh}:${mm}`;
+            const ss = String(d.getSeconds()).padStart(2, '0');
+            return `${hh}:${mm}:${ss}`;
         }
 
         /**
-         * 倒數秒數格式化：自動判斷超過 1 小時顯示 HH:MM:SS，未滿 1 小時顯示 MM:SS
+         * 格式化倒數秒數為 MM:SS 或 HH:MM:SS
          */
         function formatCountdown(totalSeconds) {
             const sec = Math.max(0, Math.ceil(totalSeconds));
-            const h = Math.floor(sec / 3600);
-            const m = Math.floor((sec % 3600) / 60);
-            const s = sec % 60;
-
-            if (h > 0) {
-                return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            const hrs = Math.floor(sec / 3600);
+            const mins = Math.floor((sec % 3600) / 60);
+            const secs = sec % 60;
+            if (hrs > 0) {
+                return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
             }
-            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
         }
 
         /**
-         * 核心計時器引擎（採用實際時間戳比對，確保休眠或分頁切換後時間依然 100% 精準）
+         * 判斷任務目前的視覺階段：idle | normal | warning | danger | finished
          */
-        function tickTasks() {
+        function getTaskPhase(task) {
+            if (task.status === 'finished' || task.remainingSeconds <= 0) return 'finished';
+            if (task.status === 'idle') return 'idle';
+            const remMins = task.remainingSeconds / 60;
+            if (remMins <= 5) return 'danger';
+            if (remMins <= appState.warningMinutes) return 'warning';
+            return 'normal';
+        }
+
+        /**
+         * 重新計算所有執行中任務的剩餘時間（防休眠校時）
+         */
+        function recalculateAllTasks() {
             const now = Date.now();
-            let needRender = false;
-            let anyJustFinished = false;
+            appState.tasks.forEach(task => {
+                if (task.status === 'running' && task.endTimestamp) {
+                    const diffSec = (task.endTimestamp - now) / 1000;
+                    if (diffSec <= 0) {
+                        task.remainingSeconds = 0;
+                        task.status = 'finished';
+                    } else {
+                        task.remainingSeconds = diffSec;
+                    }
+                }
+            });
+        }
+
+        /**
+         * 每 250ms 執行的計時心跳
+         */
+        function tickAllTasks() {
+            const now = Date.now();
+            let hasStatusChanged = false;
 
             appState.tasks.forEach(task => {
                 if (task.status === 'running' && task.endTimestamp) {
-                    const remainingMs = task.endTimestamp - now;
-                    const remainingSec = remainingMs / 1000;
-
-                    if (remainingSec <= 0) {
-                        // 考試時間到！
+                    const diffSec = (task.endTimestamp - now) / 1000;
+                    if (diffSec <= 0) {
                         task.remainingSeconds = 0;
                         task.status = 'finished';
-                        task.endTimestamp = null;
-                        anyJustFinished = true;
-                        needRender = true;
-                        showToast(`⏰ 「${task.studentName || '未命名學生'} - ${task.subject || '補考'}」考試時間到！`, 'danger');
+                        hasStatusChanged = true;
+                        playExamChime(false);
+                        showToast(`🔔 「${task.studentName || '未命名考生'} - ${task.subject || '補考科目'}」考試時間到！`, 'danger');
                     } else {
-                        // 檢查顯示秒數是否有變化，避免不必要的 DOM 重繪
-                        const prevCeil = Math.ceil(task.remainingSeconds);
-                        const currCeil = Math.ceil(remainingSec);
-                        task.remainingSeconds = remainingSec;
-                        if (prevCeil !== currCeil) {
-                            updateSingleCardDOM(task);
-                        }
+                        task.remainingSeconds = diffSec;
+                        updateSingleCardDOM(task);
                     }
                 }
             });
 
-            if (anyJustFinished) {
-                playExamChime(false);
-            }
-
-            if (needRender) {
+            if (hasStatusChanged) {
                 saveStateToStorage();
                 renderTasks();
             }
         }
 
         /**
-         * 新增一位補考學生計時任務
+         * 新增補考學生任務
          */
-        function addNewTask(preset = null) {
-            const defaultMins = preset ? preset.durationMinutes : 50;
+        function addNewTask() {
+            const idx = appState.tasks.length + 1;
             const newTask = {
-                id: 'task_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
-                studentName: preset ? preset.studentName : `補考學生 ${appState.tasks.length + 1}`,
-                subject: preset ? preset.subject : '補考科目',
-                durationMinutes: defaultMins,
-                remainingSeconds: defaultMins * 60,
-                status: 'idle', // 'idle' | 'running' | 'paused' | 'finished'
+                id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                studentName: `考生 ${idx}`,
+                subject: '數學補考',
+                durationMinutes: 50,
+                remainingSeconds: 50 * 60,
+                status: 'idle',
                 startTimestamp: null,
                 endTimestamp: null,
                 expectedEndDisplay: null
             };
-
             appState.tasks.push(newTask);
             saveStateToStorage();
             renderTasks();
-            if (!preset) {
-                showToast('已新增補考計時卡片');
-            }
+            showToast(`＋ 已新增「${newTask.studentName}」計時卡片`);
         }
 
         /**
-         * 載入範例資料
+         * 更新任務欄位（姓名或科目）
          */
-        function loadSampleData(silent = false) {
-            const now = Date.now();
-            appState.tasks = [
-                {
-                    id: 'sample_1',
-                    studentName: '301 王小明',
-                    subject: '數學科',
-                    durationMinutes: 50,
-                    remainingSeconds: 50 * 60,
-                    status: 'idle',
-                    startTimestamp: null,
-                    endTimestamp: null,
-                    expectedEndDisplay: null
-                },
-                {
-                    id: 'sample_2',
-                    studentName: '205 陳雅婷',
-                    subject: '英文科',
-                    durationMinutes: 45,
-                    remainingSeconds: 45 * 60,
-                    status: 'idle',
-                    startTimestamp: null,
-                    endTimestamp: null,
-                    expectedEndDisplay: null
-                }
-            ];
+        function updateTaskField(id, field, value) {
+            const task = appState.tasks.find(t => t.id === id);
+            if (!task) return;
+            task[field] = value.trim() || (field === 'studentName' ? '未命名考生' : '補考科目');
             saveStateToStorage();
-            renderTasks();
-            if (!silent) {
-                showToast('已載入範例補考學生資料');
-            }
         }
 
-        function askLoadSampleData() {
-            if (appState.tasks.length === 0) {
-                loadSampleData();
+        /**
+         * 設定任務考試時長（分鐘）
+         */
+        function setTaskDuration(id, minutesVal) {
+            const mins = parseInt(minutesVal, 10);
+            if (isNaN(mins) || mins < 1 || mins > 300) {
+                showToast('請輸入 1 到 300 之間的分鐘數');
                 return;
             }
-            openModal(
-                '載入範例資料',
-                '載入範例將會覆蓋目前的學生計時列表，確定要繼續嗎？',
-                () => loadSampleData()
-            );
+            const task = appState.tasks.find(t => t.id === id);
+            if (!task) return;
+            task.durationMinutes = mins;
+            task.remainingSeconds = mins * 60;
+            task.status = 'idle';
+            task.startTimestamp = null;
+            task.endTimestamp = null;
+            task.expectedEndDisplay = null;
+            saveStateToStorage();
+            renderTasks();
         }
 
         /**
-         * 單一任務控制：開始 / 繼續
+         * 開始／繼續單一任務計時
          */
         function startTask(id) {
             const task = appState.tasks.find(t => t.id === id);
-            if (!task || task.status === 'running') return;
-
-            if (task.remainingSeconds <= 0) {
-                task.remainingSeconds = task.durationMinutes * 60;
-            }
+            if (!task) return;
 
             const now = Date.now();
-            // 若是第一次開始（非暫停後繼續），記錄開考時間
-            if (!task.startTimestamp || task.status === 'idle' || task.status === 'finished') {
+            if (task.status === 'finished' || task.remainingSeconds <= 0) {
+                task.remainingSeconds = task.durationMinutes * 60;
+                task.startTimestamp = now;
+            } else if (!task.startTimestamp) {
                 task.startTimestamp = now;
             }
 
-            task.endTimestamp = now + (task.remainingSeconds * 1000);
+            task.endTimestamp = now + task.remainingSeconds * 1000;
             task.expectedEndDisplay = task.endTimestamp;
             task.status = 'running';
 
@@ -557,7 +523,7 @@
         }
 
         /**
-         * 單一任務控制：暫停
+         * 暫停單一任務
          */
         function pauseTask(id) {
             const task = appState.tasks.find(t => t.id === id);
@@ -573,34 +539,13 @@
         }
 
         /**
-         * 單一任務控制：重設
+         * 重設單一任務回原始設定分鐘數
          */
         function resetTask(id) {
             const task = appState.tasks.find(t => t.id === id);
             if (!task) return;
 
-            task.status = 'idle';
             task.remainingSeconds = task.durationMinutes * 60;
-            task.startTimestamp = null;
-            task.endTimestamp = null;
-            task.expectedEndDisplay = null;
-
-            saveStateToStorage();
-            renderTasks();
-        }
-
-        /**
-         * 單一任務控制：設定考試總時長（分鐘）
-         */
-        function setTaskDuration(id, minutes) {
-            const mins = parseInt(minutes, 10);
-            if (isNaN(mins) || mins < 1 || mins > 300) return;
-
-            const task = appState.tasks.find(t => t.id === id);
-            if (!task) return;
-
-            task.durationMinutes = mins;
-            task.remainingSeconds = mins * 60;
             task.status = 'idle';
             task.startTimestamp = null;
             task.endTimestamp = null;
@@ -611,98 +556,78 @@
         }
 
         /**
-         * 單一任務控制：延長時間（+5分鐘 / +10分鐘）
+         * 延長單一任務時間（+5 / +10 分鐘）
          */
         function extendTaskTime(id, extraMinutes) {
             const task = appState.tasks.find(t => t.id === id);
             if (!task) return;
 
-            const extraSeconds = extraMinutes * 60;
+            const extraSec = extraMinutes * 60;
             task.durationMinutes += extraMinutes;
-            task.remainingSeconds += extraSeconds;
+            task.remainingSeconds += extraSec;
 
             if (task.status === 'running' && task.endTimestamp) {
-                task.endTimestamp += extraSeconds * 1000;
+                task.endTimestamp += extraSec * 1000;
                 task.expectedEndDisplay = task.endTimestamp;
-            } else if (task.status === 'finished') {
-                // 若已經時間到，延長後自動變回暫停狀態方便老師按繼續，或直接重算預計結束時間
-                task.status = 'paused';
-                if (task.expectedEndDisplay) {
-                    task.expectedEndDisplay += extraSeconds * 1000;
-                }
             } else if (task.expectedEndDisplay) {
-                task.expectedEndDisplay += extraSeconds * 1000;
+                task.expectedEndDisplay += extraSec * 1000;
+            }
+
+            if (task.status === 'finished') {
+                task.status = 'paused';
             }
 
             saveStateToStorage();
             renderTasks();
-            showToast(`已為「${task.studentName}」延長 ${extraMinutes} 分鐘`);
+            showToast(`⏱️ 已為「${task.studentName}」延長 ${extraMinutes} 分鐘`);
         }
 
         /**
-         * 更新學生姓名或科目文字
-         */
-        function updateTaskField(id, field, value) {
-            const task = appState.tasks.find(t => t.id === id);
-            if (!task) return;
-            task[field] = value;
-            saveStateToStorage();
-        }
-
-        /**
-         * 刪除單一卡片
+         * 刪除單一任務
          */
         function deleteTask(id) {
             const task = appState.tasks.find(t => t.id === id);
             if (!task) return;
-
             openModal(
-                '刪除計時卡片',
+                '刪除考生計時卡片',
                 `確定要刪除「${task.studentName}（${task.subject}）」的計時卡片嗎？`,
                 () => {
                     appState.tasks = appState.tasks.filter(t => t.id !== id);
                     saveStateToStorage();
                     renderTasks();
-                    showToast('已刪除計時卡片');
+                    showToast('🗑️ 已刪除該考生卡片');
                 }
             );
         }
 
         /**
-         * 批次控制：全部開始
+         * 批次操作：全部開始
          */
         function startAllTasks() {
-            let startedCount = 0;
             const now = Date.now();
-
+            let startedCount = 0;
             appState.tasks.forEach(task => {
                 if (task.status === 'idle' || task.status === 'paused') {
-                    if (!task.startTimestamp || task.status === 'idle') {
+                    if (!task.startTimestamp) {
                         task.startTimestamp = now;
                     }
-                    task.endTimestamp = now + (task.remainingSeconds * 1000);
+                    task.endTimestamp = now + task.remainingSeconds * 1000;
                     task.expectedEndDisplay = task.endTimestamp;
                     task.status = 'running';
                     startedCount++;
                 }
             });
-
-            if (startedCount > 0) {
-                saveStateToStorage();
-                renderTasks();
-                showToast(`已同步開始 ${startedCount} 位學生的考試計時`);
-            } else {
-                showToast('目前沒有可開始的計時任務');
-            }
+            saveStateToStorage();
+            renderTasks();
+            showToast(startedCount > 0 ? `▶ 已啟動 ${startedCount} 位考生的計時` : '目前沒有可啟動的待機或暫停考生');
         }
 
         /**
-         * 批次控制：全部暫停
+         * 批次操作：全部暫停
          */
         function pauseAllTasks() {
-            let pausedCount = 0;
             const now = Date.now();
-
+            let pausedCount = 0;
             appState.tasks.forEach(task => {
                 if (task.status === 'running') {
                     task.remainingSeconds = Math.max(0, (task.endTimestamp - now) / 1000);
@@ -711,92 +636,67 @@
                     pausedCount++;
                 }
             });
-
-            if (pausedCount > 0) {
-                saveStateToStorage();
-                renderTasks();
-                showToast(`已暫停 ${pausedCount} 位學生的考試計時`);
-            }
+            saveStateToStorage();
+            renderTasks();
+            showToast(pausedCount > 0 ? `⏸ 已暫停 ${pausedCount} 位考生的計時` : '目前沒有正在進行中的計時');
         }
 
         /**
-         * 清除所有已結束的任務
+         * 清除所有已結束的任務卡片
          */
         function clearFinishedTasks() {
             const finishedCount = appState.tasks.filter(t => t.status === 'finished').length;
             if (finishedCount === 0) {
-                showToast('目前沒有已結束的任務卡片');
+                showToast('目前沒有已結束的考生卡片');
                 return;
             }
-
             openModal(
                 '清除已結束卡片',
-                `確定要移除 ${finishedCount} 張已結束（00:00）的學生計時卡片嗎？`,
+                `確定要移除目前 ${finishedCount} 張「時間到（已結束）」的考生卡片嗎？`,
                 () => {
                     appState.tasks = appState.tasks.filter(t => t.status !== 'finished');
                     saveStateToStorage();
                     renderTasks();
-                    showToast(`已清除 ${finishedCount} 張已結束卡片`);
+                    showToast(`🧹 已清除 ${finishedCount} 張已結束卡片`);
                 }
             );
         }
 
         /**
-         * 判斷卡片當前的視覺警示階段
-         * 回傳: 'idle' | 'normal' | 'warning' | 'danger' | 'finished'
-         */
-        function getTaskPhase(task) {
-            if (task.status === 'finished' || task.remainingSeconds <= 0) {
-                return 'finished';
-            }
-            if (task.status === 'idle') {
-                return 'idle';
-            }
-            const remainingMins = task.remainingSeconds / 60;
-            if (remainingMins <= 5) {
-                return 'danger'; // 最後 5 分鐘：紅色呼吸燈
-            }
-            if (remainingMins <= appState.warningMinutes) {
-                return 'warning'; // 最後 N 分鐘（預設 10 分鐘）：黃橘色警示
-            }
-            return 'normal'; // 正常進行中
-        }
-
-        /**
-         * 根據卡片數量決定響應式網格與字體大小（投影最佳化）
+         * 根據卡片數量決定響應式網格與字體大小（投影最佳化，採用 clamp 防止溢位）
          */
         function getResponsiveLayoutClasses(count) {
             if (count === 1) {
                 return {
                     grid: 'grid-cols-1 max-w-4xl mx-auto w-full',
-                    timerText: 'text-7xl sm:text-8xl md:text-9xl',
+                    timerStyle: 'font-size: clamp(3.75rem, 11vw, 7.5rem);',
                     studentInput: 'text-2xl sm:text-3xl',
-                    subjectInput: 'text-xl sm:text-2xl',
+                    subjectInput: 'text-lg sm:text-xl',
                     isCompact: false
                 };
             } else if (count === 2) {
                 return {
                     grid: 'grid-cols-1 md:grid-cols-2',
-                    timerText: 'text-6xl sm:text-7xl xl:text-8xl',
+                    timerStyle: 'font-size: clamp(3.25rem, 6.5vw, 5.75rem);',
                     studentInput: 'text-xl sm:text-2xl',
-                    subjectInput: 'text-lg sm:text-xl',
+                    subjectInput: 'text-base sm:text-lg',
                     isCompact: false
                 };
             } else if (count <= 4) {
                 return {
                     grid: 'grid-cols-1 md:grid-cols-2',
-                    timerText: 'text-5xl sm:text-6xl xl:text-7xl',
+                    timerStyle: 'font-size: clamp(3rem, 5.5vw, 4.75rem);',
                     studentInput: 'text-xl',
-                    subjectInput: 'text-lg',
+                    subjectInput: 'text-base',
                     isCompact: false
                 };
             } else {
-                // 5 位以上學生：緊湊高密度排列
+                // 5 位以上學生：緊湊高密度排列，自適應字級不撐破卡片
                 return {
                     grid: 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4',
-                    timerText: 'text-5xl sm:text-5xl xl:text-6xl',
+                    timerStyle: 'font-size: clamp(2.5rem, 3.8vw, 3.75rem);',
                     studentInput: 'text-lg',
-                    subjectInput: 'text-base',
+                    subjectInput: 'text-sm sm:text-base',
                     isCompact: true
                 };
             }
@@ -826,7 +726,7 @@
             emptyState.classList.add('hidden');
 
             const layout = getResponsiveLayoutClasses(tasks.length);
-            grid.className = `grid gap-5 flex-1 content-start ${layout.grid}`;
+            grid.className = `grid gap-5 flex-1 content-start min-w-0 ${layout.grid}`;
 
             grid.innerHTML = tasks.map(task => buildTaskCardHTML(task, layout)).join('');
         }
@@ -881,29 +781,31 @@
             }
 
             return `
-            <article id="card_${task.id}" class="rounded-3xl border p-5 flex flex-col justify-between transition-all duration-300 relative ${cardBorderClass}">
+            <article id="card_${task.id}" class="rounded-3xl border p-4 sm:p-5 flex flex-col justify-between transition-all duration-300 relative min-w-0 overflow-hidden box-border ${cardBorderClass}">
                 
-                <!-- 卡片頂部：學生座號姓名、科目與刪除鈕 -->
-                <div class="flex items-start justify-between gap-2 mb-3">
+                <!-- 卡片頂部：學生座號姓名、科目與刪除鈕（彈性換行防溢位） -->
+                <div class="flex items-start justify-between gap-2 mb-3 min-w-0">
                     <div class="flex-1 min-w-0">
-                        <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                        <div class="flex items-center gap-2 mb-2 flex-wrap">
                             <span id="badge_${task.id}">${statusBadgeHTML}</span>
                             <span class="text-xs font-bold text-slate-400 dark:text-slate-500">總時長 ${task.durationMinutes} 分鐘</span>
                         </div>
-                        <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                        <div class="flex flex-wrap items-center gap-2 min-w-0">
                             <input 
                                 type="text" 
                                 value="${escapeHTML(task.studentName)}" 
                                 onchange="updateTaskField('${task.id}', 'studentName', this.value)"
                                 placeholder="輸入班級座號姓名"
-                                class="font-black bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-indigo-500 focus:outline-none text-slate-900 dark:text-white truncate ${layout.studentInput}"
+                                title="${escapeHTML(task.studentName)}"
+                                class="flex-1 min-w-[7.5rem] max-w-full font-black bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-indigo-500 focus:outline-none text-slate-900 dark:text-white text-ellipsis overflow-hidden box-border ${layout.studentInput}"
                             />
                             <input 
                                 type="text" 
                                 value="${escapeHTML(task.subject)}" 
                                 onchange="updateTaskField('${task.id}', 'subject', this.value)"
                                 placeholder="輸入補考科目"
-                                class="font-bold px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 focus:outline-none focus:border-indigo-500 w-36 sm:w-40 ${layout.subjectInput}"
+                                title="${escapeHTML(task.subject)}"
+                                class="flex-1 min-w-[6.5rem] max-w-full font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 focus:outline-none focus:border-indigo-500 text-ellipsis overflow-hidden box-border ${layout.subjectInput}"
                             />
                         </div>
                     </div>
@@ -916,34 +818,34 @@
                 </div>
 
                 <!-- 開始時間與預計結束時間資訊列 -->
-                <div class="grid grid-cols-2 gap-2.5 bg-slate-100/90 dark:bg-slate-800/70 rounded-2xl p-3 mb-3 border border-slate-200/70 dark:border-slate-700/60">
-                    <div class="flex flex-col">
+                <div class="grid grid-cols-2 gap-2.5 bg-slate-100/90 dark:bg-slate-800/70 rounded-2xl p-3 mb-3 border border-slate-200/70 dark:border-slate-700/60 min-w-0">
+                    <div class="flex flex-col min-w-0">
                         <span class="text-xs font-bold text-slate-500 dark:text-slate-400">開考時間</span>
-                        <span class="font-mono text-lg sm:text-xl font-extrabold text-slate-800 dark:text-slate-200 tabular-nums">
+                        <span class="font-mono text-base sm:text-xl font-extrabold text-slate-800 dark:text-slate-200 tabular-nums truncate">
                             ${formatClockTime(task.startTimestamp, false)}
                         </span>
                     </div>
-                    <div class="flex flex-col border-l border-slate-300 dark:border-slate-700 pl-3">
+                    <div class="flex flex-col border-l border-slate-300 dark:border-slate-700 pl-3 min-w-0">
                         <span class="text-xs font-bold text-slate-500 dark:text-slate-400">預計結束時間</span>
-                        <span class="font-mono text-lg sm:text-xl font-extrabold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                        <span class="font-mono text-base sm:text-xl font-extrabold text-indigo-600 dark:text-indigo-400 tabular-nums truncate">
                             ${expectedEndStr}
                         </span>
                     </div>
                 </div>
 
-                <!-- 超大倒數計時數字區 -->
-                <div class="my-2 text-center select-none">
+                <!-- 超大倒數計時數字區（使用 clamp() 動態縮放，確保不超出卡片寬度） -->
+                <div class="my-2 text-center select-none overflow-hidden">
                     ${phase === 'finished' ? `
                         <div class="py-2">
-                            <div class="font-mono font-black tracking-tight tabular-nums leading-none ${timerColorClass} ${layout.timerText}">
+                            <div style="${layout.timerStyle}" class="font-mono font-black tracking-tight tabular-nums leading-none ${timerColorClass}">
                                 00:00
                             </div>
-                            <div class="mt-2 text-lg sm:text-xl font-black text-rose-600 dark:text-rose-300 tracking-wide">
+                            <div class="mt-2 text-base sm:text-xl font-black text-rose-600 dark:text-rose-300 tracking-wide">
                                 🛑 考試時間到，請停止作答！
                             </div>
                         </div>
                     ` : `
-                        <div id="time_${task.id}" class="font-mono font-black tracking-tight tabular-nums leading-none py-1 ${timerColorClass} ${layout.timerText}">
+                        <div id="time_${task.id}" style="${layout.timerStyle}" class="font-mono font-black tracking-tight tabular-nums leading-none py-1 ${timerColorClass}">
                             ${formatCountdown(task.remainingSeconds)}
                         </div>
                     `}
