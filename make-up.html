@@ -89,23 +89,24 @@
                     </div>
                 </div>
             </div>
-
-            <!-- 中間：超大即時系統時鐘 -->
-            <div class="flex flex-col sm:flex-row items-center gap-2 sm:gap-5 bg-slate-100 dark:bg-slate-800/90 px-5 py-2 rounded-2xl border border-slate-200 dark:border-slate-700/80 shadow-inner">
-                <div id="currentDateDisplay" class="text-sm sm:text-base font-bold text-slate-600 dark:text-slate-300 tracking-wide">
-                    載入日期中...
-                </div>
-                <div class="hidden sm:block h-5 w-[1px] bg-slate-300 dark:bg-slate-600"></div>
-                <div class="flex items-baseline gap-2">
-                    <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">現在時間</span>
-                    <span id="currentTimeDisplay" class="font-mono text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums tracking-tight">
-                        00:00:00
-                    </span>
-                </div>
-            </div>
-
-            <!-- 右側：環境控制工具列（音效、主題切換、全螢幕） -->
+            <!-- 右側：環境控制工具列（同步狀態、音效、主題切換、全螢幕） -->
             <div class="flex items-center gap-2 flex-wrap justify-center">
+                <!-- 跨平台同步狀態與考場代碼切換 -->
+                <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80" title="輸入相同的考場代碼即可在不同電腦、平板或手機間即時同步">
+                    <span id="syncStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="syncStatusText" class="text-xs">連線中</span>
+                    <span class="text-slate-300 dark:text-slate-700">|</span>
+                    <label for="syncRoomInput" class="text-xs text-slate-500 dark:text-slate-400">代碼:</label>
+                    <input 
+                        type="text" 
+                        id="syncRoomInput" 
+                        value="default"
+                        onchange="changeSyncRoom(this.value)"
+                        class="w-20 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 border border-slate-300 dark:border-slate-700 focus:outline-none focus:border-indigo-500"
+                        title="修改考場代碼並按 Enter 切換同步頻道"
+                    />
+                </div>
+
                 <!-- 靜音開關 -->
                 <button id="muteToggleBtn" onclick="toggleMute()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition" title="開啟或關閉時間到提示音">
                     <span id="muteIcon">🔔</span>
@@ -235,7 +236,7 @@
                     <span>已結束：<strong id="finishedCount" class="text-rose-600 dark:text-rose-400 text-base">0</strong> 人</span>
                 </div>
                 <div class="text-xs text-slate-500">
-                    * 系統每 0.25 秒精準校時，關閉或重新整理網頁不會遺失進度
+                    * 已啟用 Firebase 雲端即時同步，多裝置輸入相同「考場代碼」即可同步操作
                 </div>
             </div>
 
@@ -347,7 +348,16 @@
     <!-- ==================== 核心邏輯腳本 ==================== -->
     <script>
         const STORAGE_KEY = 'makeup_exam_timer_state_v1';
+        const ROOM_KEY = 'makeup_exam_sync_room_v1';
+        const FIREBASE_RTDB_URL = 'https://mkup-exam-default-rtdb.firebaseio.com';
         const PRESET_MINUTES = [30, 40, 45, 50, 60, 80, 90, 100];
+
+        let currentRoomId = 'default';
+        let cloudEventSource = null;
+        let cloudPollTimer = null;
+        let lastCloudPayloadHash = '';
+        let saveDebounceTimer = null;
+        let isApplyingRemoteUpdate = false;
 
         let appState = {
             examRoomTitle: '補考考場計時看板',
@@ -357,13 +367,24 @@
             noticeVisible: true,
             noticeFontSize: 'normal',
             notice: '1. 請將手機關機並放置於講台前置物袋。\n2. 考試開始 15 分鐘後不得入場，未滿 30 分鐘不得交卷。\n3. 桌面僅限放置文具與准考證，嚴禁交談或左顧右盼。\n4. 鈴響後請立即停筆，靜候監考老師收卷。',
-            tasks: []
+            tasks: [],
+            updatedAt: 0
         };
 
         /**
-         * 初始化應用程式：讀取 LocalStorage、綁定事件並啟動高精準度時鐘引擎
+         * 初始化應用程式：讀取考場代碼、連接 Firebase 雲端同步並啟動高精準度時鐘引擎
          */
         window.onload = function () {
+            // 支援網址參數 ?room=xxx 或 LocalStorage 記憶考場代碼
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramRoom = urlParams.get('room');
+            const savedRoom = localStorage.getItem(ROOM_KEY);
+            currentRoomId = sanitizeRoomId(paramRoom || savedRoom || 'default');
+            localStorage.setItem(ROOM_KEY, currentRoomId);
+
+            const roomInput = document.getElementById('syncRoomInput');
+            if (roomInput) roomInput.value = currentRoomId;
+
             loadStateFromStorage();
 
             // 同步 UI 控制項數值
@@ -392,11 +413,249 @@
             renderNoticeBoard();
             renderTasks();
 
+            // 啟動 Firebase Realtime Database 即時同步
+            connectFirebaseSync();
+
             // 啟動系統時鐘與高精準度倒數校時引擎
             updateSystemClock();
             setInterval(updateSystemClock, 250);
             setInterval(tickTimers, 250);
         };
+
+        /**
+         * 清理考場代碼字串（Firebase 路徑不允許 . # $ [ ] /）
+         */
+        function sanitizeRoomId(raw) {
+            const cleaned = String(raw || '').trim().replace(/[.#$\[\]\/\\]/g, '_');
+            return cleaned || 'default';
+        }
+
+        /**
+         * 切換雲端同步考場代碼
+         */
+        function changeSyncRoom(newRoomRaw) {
+            const sanitized = sanitizeRoomId(newRoomRaw);
+            currentRoomId = sanitized;
+            localStorage.setItem(ROOM_KEY, currentRoomId);
+            const roomInput = document.getElementById('syncRoomInput');
+            if (roomInput) roomInput.value = currentRoomId;
+
+            // 更新網址列參數方便複製分享給其他裝置
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.set('room', currentRoomId);
+                window.history.replaceState({}, '', url.toString());
+            } catch (e) {}
+
+            lastCloudPayloadHash = '';
+            connectFirebaseSync();
+            showToast(`🔄 已切換至考場同步代碼：「${currentRoomId}」`);
+        }
+
+        /**
+         * 更新頂部同步連線狀態燈號
+         */
+        function updateSyncStatusUI(state, text) {
+            const dot = document.getElementById('syncStatusDot');
+            const label = document.getElementById('syncStatusText');
+            if (!dot || !label) return;
+
+            label.textContent = text;
+            dot.className = 'w-2.5 h-2.5 rounded-full ';
+            if (state === 'connected') {
+                dot.className += 'bg-emerald-500';
+            } else if (state === 'syncing') {
+                dot.className += 'bg-sky-400 animate-ping';
+            } else if (state === 'error') {
+                dot.className += 'bg-rose-500';
+            } else {
+                dot.className += 'bg-amber-400 animate-pulse';
+            }
+        }
+
+        /**
+         * 建立與 Firebase Realtime Database 的即時監聽（REST SSE + 輪詢雙重備援）
+         */
+        function connectFirebaseSync() {
+            if (cloudEventSource) {
+                cloudEventSource.close();
+                cloudEventSource = null;
+            }
+            if (cloudPollTimer) {
+                clearInterval(cloudPollTimer);
+                cloudPollTimer = null;
+            }
+
+            updateSyncStatusUI('connecting', '連線中');
+            const dbEndpoint = `${FIREBASE_RTDB_URL}/rooms/${encodeURIComponent(currentRoomId)}.json`;
+
+            // 1. 先抓取一次最新雲端資料
+            fetchCloudStateOnce(dbEndpoint);
+
+            // 2. 使用 Server-Sent Events (SSE) 達成毫秒級跨裝置即時推播同步
+            if (typeof EventSource !== 'undefined') {
+                try {
+                    cloudEventSource = new EventSource(dbEndpoint);
+
+                    cloudEventSource.addEventListener('put', (event) => {
+                        updateSyncStatusUI('connected', '已同步');
+                        try {
+                            const payload = JSON.parse(event.data);
+                            if (payload && payload.path === '/' && payload.data) {
+                                applyRemoteState(payload.data);
+                            } else if (payload && payload.path !== '/') {
+                                // 若為局部路徑更新，重新拉取完整狀態確保一致性
+                                fetchCloudStateOnce(dbEndpoint);
+                            }
+                        } catch (err) {
+                            console.warn('解析雲端推播資料失敗:', err);
+                        }
+                    });
+
+                    cloudEventSource.addEventListener('patch', () => {
+                        updateSyncStatusUI('connected', '已同步');
+                        fetchCloudStateOnce(dbEndpoint);
+                    });
+
+                    cloudEventSource.onerror = () => {
+                        updateSyncStatusUI('connecting', '重連中');
+                    };
+                } catch (e) {
+                    console.warn('SSE 連線失敗，切換為輪詢模式:', e);
+                }
+            }
+
+            // 3. 每 4 秒背景保底校對一次，避免行動裝置休眠斷線漏接
+            cloudPollTimer = setInterval(() => {
+                fetchCloudStateOnce(dbEndpoint, true);
+            }, 4000);
+        }
+
+        /**
+         * 主動從 Firebase 讀取最新考場狀態
+         */
+        async function fetchCloudStateOnce(dbEndpoint, isSilent = false) {
+            try {
+                const res = await fetch(dbEndpoint, { cache: 'no-store' });
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+                const remoteData = await res.json();
+                updateSyncStatusUI('connected', '已同步');
+
+                if (remoteData && typeof remoteData === 'object') {
+                    applyRemoteState(remoteData);
+                } else if (!isSilent && appState.tasks.length > 0) {
+                    // 雲端尚無資料但本機有任務時，主動上傳初始化雲端
+                    pushStateToFirebase();
+                }
+            } catch (err) {
+                console.warn('讀取 Firebase 失敗:', err);
+                updateSyncStatusUI('error', '離線/權限受限');
+            }
+        }
+
+        /**
+         * 套用從其他裝置同步過來的雲端狀態
+         */
+        function applyRemoteState(remoteData) {
+            if (!remoteData || typeof remoteData !== 'object') return;
+
+            // 比對資料指紋，避免重複重繪造成輸入框游標跳動
+            const incomingHash = JSON.stringify({
+                examRoomTitle: remoteData.examRoomTitle,
+                warningMinutes: remoteData.warningMinutes,
+                notice: remoteData.notice,
+                tasks: remoteData.tasks || []
+            });
+            if (incomingHash === lastCloudPayloadHash) return;
+            lastCloudPayloadHash = incomingHash;
+
+            isApplyingRemoteUpdate = true;
+            try {
+                const now = Date.now();
+                appState.examRoomTitle = remoteData.examRoomTitle ?? appState.examRoomTitle;
+                appState.warningMinutes = remoteData.warningMinutes ?? appState.warningMinutes;
+                appState.notice = remoteData.notice ?? appState.notice;
+                appState.updatedAt = remoteData.updatedAt || now;
+
+                const incomingTasks = Array.isArray(remoteData.tasks) ? remoteData.tasks : [];
+                incomingTasks.forEach(task => {
+                    if (task.status === 'running' && task.endTimestamp) {
+                        const diffSec = (task.endTimestamp - now) / 1000;
+                        if (diffSec <= 0) {
+                            task.remainingSeconds = 0;
+                            task.status = 'finished';
+                        } else {
+                            task.remainingSeconds = diffSec;
+                        }
+                    }
+                });
+                appState.tasks = incomingTasks;
+
+                // 同步寫入本機備份
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                } catch (e) {}
+
+                // 更新畫面（若使用者正在輸入標題或黑板公告，避免覆蓋正在打字的欄位）
+                const titleInput = document.getElementById('examRoomTitle');
+                if (titleInput && document.activeElement !== titleInput) {
+                    titleInput.value = appState.examRoomTitle;
+                }
+
+                const warnInput = document.getElementById('warningThresholdInput');
+                if (warnInput && document.activeElement !== warnInput) {
+                    warnInput.value = appState.warningMinutes;
+                }
+
+                const noticeTextarea = document.getElementById('noticeBoardText');
+                if (noticeTextarea && document.activeElement !== noticeTextarea) {
+                    noticeTextarea.value = appState.notice;
+                }
+
+                renderTasks();
+            } finally {
+                isApplyingRemoteUpdate = false;
+            }
+        }
+
+        /**
+         * 將最新狀態推送至 Firebase Realtime Database
+         */
+        async function pushStateToFirebase() {
+            if (isApplyingRemoteUpdate) return;
+            updateSyncStatusUI('syncing', '同步中');
+
+            const syncPayload = {
+                examRoomTitle: appState.examRoomTitle,
+                warningMinutes: appState.warningMinutes,
+                notice: appState.notice,
+                tasks: appState.tasks,
+                updatedAt: Date.now()
+            };
+
+            lastCloudPayloadHash = JSON.stringify({
+                examRoomTitle: syncPayload.examRoomTitle,
+                warningMinutes: syncPayload.warningMinutes,
+                notice: syncPayload.notice,
+                tasks: syncPayload.tasks
+            });
+
+            const dbEndpoint = `${FIREBASE_RTDB_URL}/rooms/${encodeURIComponent(currentRoomId)}.json`;
+            try {
+                const res = await fetch(dbEndpoint, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(syncPayload)
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                updateSyncStatusUI('connected', '已同步');
+            } catch (err) {
+                console.warn('推送至 Firebase 失敗:', err);
+                updateSyncStatusUI('error', '同步失敗');
+            }
+        }
 
         /**
          * 讀取 LocalStorage 狀態並校準進行中的計時器
@@ -431,14 +690,21 @@
         }
 
         /**
-         * 儲存狀態至 LocalStorage
+         * 儲存狀態至 LocalStorage 並同步至 Firebase 雲端資料庫
          */
         function saveStateToStorage() {
             try {
+                appState.updatedAt = Date.now();
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
             } catch (e) {
                 console.warn('儲存狀態失敗:', e);
             }
+
+            if (isApplyingRemoteUpdate) return;
+            clearTimeout(saveDebounceTimer);
+            saveDebounceTimer = setTimeout(() => {
+                pushStateToFirebase();
+            }, 150);
         }
 
         /**
